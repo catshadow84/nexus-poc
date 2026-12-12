@@ -1,6 +1,6 @@
 import math
 from .nora import handle_message
-from .rooms import assign_room
+from .rooms import assign_room, room_catalog
 from .scenes import apply_scene, list_scenes
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,7 +9,7 @@ from fastapi import Depends
 from .db import get_session, SessionLocal
 from .models import Guest, Booking, ServiceOrder, WebhookEvent
 from .schemas import (
-    GuestCreate, GuestOut, BookingCreate, BookingOut, BookingDetailOut, ChatIn, ApaleoBookingCreate, OfferOut, BookingCreatedOut, OrderIn, GuestUpdate, PreferencesUpdate,
+    GuestCreate, GuestOut, BookingCreate, BookingOut, BookingDetailOut, ChatIn, ApaleoBookingCreate, OfferOut, BookingCreatedOut, CatalogOut, CatalogSort, OrderIn, GuestUpdate, PreferencesUpdate,
 )
 from .booking_service import (
     get_guest, get_booking, check_in, check_out,
@@ -330,6 +330,53 @@ async def list_offers(arrival: date, departure: date, adults: int = 2):
         logging.exception("Apaleo offers request failed")
         raise HTTPException(502, "Booking provider unavailable")
     return [simplify_offer(o) for o in offers]
+
+
+def _csv(value: str | None) -> set[str] | None:
+    """'a, b' -> {'a', 'b'}; empty or missing -> None (no filter)."""
+    items = {v.strip() for v in (value or "").split(",") if v.strip()}
+    return items or None
+
+
+@app.get("/rooms/catalog", response_model=CatalogOut)
+async def rooms_catalog(
+    arrival: date,
+    departure: date,
+    adults: int = 2,
+    type: str | None = None,
+    view: str | None = None,
+    floor: str | None = None,
+    amenity: str | None = None,
+    sort: CatalogSort = "price_asc",
+    session: AsyncSession = Depends(get_session),
+):
+    """Free rooms for a stay, with prices from Apaleo. List filters take
+    comma-separated values (type=Double,Twin); every amenity listed must be present."""
+    try:
+        validate_stay(arrival, departure, adults)
+        floors = {int(f) for f in _csv(floor) or ()} or None
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    client = get_client()
+    try:
+        offers = await client.get_offers(
+            client.property_id, arrival.isoformat(), departure.isoformat(), adults
+        )
+    except ApaleoError:
+        logging.exception("Apaleo offers request failed")
+        raise HTTPException(502, "Booking provider unavailable")
+    return await room_catalog(
+        session,
+        [simplify_offer(o) for o in offers],
+        datetime.combine(arrival, dtime.min),
+        datetime.combine(departure, dtime.min),
+        adults,
+        types=_csv(type),
+        views=_csv(view),
+        floors=floors,
+        amenities=_csv(amenity),
+        sort=sort,
+    )
 
 
 @app.post("/bookings/apaleo", response_model=BookingCreatedOut)

@@ -1,8 +1,10 @@
 from collections import Counter
+from datetime import date, datetime, timedelta
 
+import pytest
 from sqlalchemy import func, select
 
-from server.models import Room
+from server.models import Booking, Guest, Room
 from server.seed_rooms import build_catalog, seed_rooms
 
 
@@ -37,3 +39,132 @@ async def test_seed_adds_then_updates_without_duplicates(session):
     assert count == 40
     room = await session.get(Room, "room1")
     assert room.number == "101" and room.has_devices
+
+
+# ---------- GET /rooms/catalog ----------
+
+ARRIVAL = date.today() + timedelta(days=30)
+DEPARTURE = ARRIVAL + timedelta(days=2)
+
+
+def offer(rate_id, room_type, amount, guarantee="PM6Hold"):
+    return {
+        "ratePlan": {"id": rate_id, "name": rate_id},
+        "unitGroup": {"name": room_type},
+        "totalGrossAmount": {"amount": amount, "currency": "EUR"},
+        "minGuaranteeType": guarantee,
+    }
+
+
+class CatalogApaleo:
+    """Apaleo sells Double (two rates), Twin and Suite; not Single or Junior Suite."""
+
+    property_id = "TEST"
+
+    def __init__(self):
+        self.calls = []
+
+    async def get_offers(self, property_id, arrival, departure, adults):
+        self.calls.append((arrival, departure, adults))
+        return [
+            offer("DBL-FLEX", "Double", 240.0),
+            offer("DBL-SAVER", "Double", 200.0),
+            offer("TWN", "Twin", 220.0),
+            offer("STE-PREPAY", "Suite", 500.0, guarantee="Prepayment"),
+            offer("STE", "Suite", 600.0),
+        ]
+
+
+@pytest.fixture
+async def catalog(session, monkeypatch):
+    await seed_rooms(session)
+    fake = CatalogApaleo()
+    monkeypatch.setattr("server.main.get_client", lambda: fake)
+    return fake
+
+
+async def get_catalog(client, **params):
+    query = {"arrival": ARRIVAL.isoformat(), "departure": DEPARTURE.isoformat(), **params}
+    return await client.get("/rooms/catalog", params=query)
+
+
+async def test_shows_only_types_apaleo_sells(client, catalog):
+    data = (await get_catalog(client)).json()
+    assert {r["room_type"] for r in data["rooms"]} == {"Double", "Twin", "Suite"}
+    # 4 floors: Double 4+5+5+5 = 19, Twin 8, Suite 3
+    assert data["total"] == 30
+    assert data["options"]["types"] == ["Double", "Suite", "Twin"]
+    assert catalog.calls == [(ARRIVAL.isoformat(), DEPARTURE.isoformat(), 2)]
+
+
+async def test_price_is_the_cheapest_bookable_offer(client, catalog):
+    rooms = {r["number"]: r for r in (await get_catalog(client)).json()["rooms"]}
+    assert rooms["102"]["price"] == 200.0
+    assert [o["rate_plan_id"] for o in rooms["102"]["offers"]] == ["DBL-SAVER", "DBL-FLEX"]
+    # The prepay suite rate is cheaper but cannot be booked yet, so it goes last.
+    assert rooms["408"]["price"] == 600.0
+    assert rooms["408"]["offers"][-1]["rate_plan_id"] == "STE-PREPAY"
+
+
+async def test_filters(client, catalog):
+    data = (await get_catalog(client, type="Double,Twin", view="sea", floor="3,4")).json()
+    numbers = [r["number"] for r in data["rooms"]]
+    assert numbers == ["302", "303", "304", "305", "402", "403", "404", "405"]
+    # options describe every free room, not just the filtered ones
+    assert data["options"]["floors"] == [1, 2, 3, 4]
+
+    data = (await get_catalog(client, amenity="balcony,living_room")).json()
+    assert data["total"] == 0
+    data = (await get_catalog(client, amenity="living_room")).json()
+    assert [r["number"] for r in data["rooms"]] == ["408", "409", "410"]
+
+
+async def test_guests_hide_small_rooms(client, catalog):
+    data = (await get_catalog(client, adults=3)).json()
+    assert {r["room_type"] for r in data["rooms"]} == {"Suite"}
+
+
+async def test_sorting(client, catalog):
+    async def numbers(sort):
+        return [r["number"] for r in (await get_catalog(client, sort=sort)).json()["rooms"]]
+
+    by_price = await numbers("price_asc")
+    assert by_price[0] == "102" and by_price[-1] == "410"
+    by_price_desc = await numbers("price_desc")
+    assert by_price_desc[:3] == ["408", "409", "410"]
+    assert (await numbers("size_desc"))[0] == "410"  # corner suite, 52 m2
+    assert await numbers("number_asc") == sorted(by_price)
+    floors = [n[0] for n in await numbers("floor_asc")]
+    assert floors == sorted(floors)
+
+    assert (await get_catalog(client, sort="cheapest")).status_code == 422
+
+
+async def test_booked_rooms_are_hidden_only_when_dates_overlap(client, session, catalog):
+    guest = Guest(name="Taken", email="taken@example.com")
+    session.add(guest)
+    await session.flush()
+    start = datetime.combine(ARRIVAL, datetime.min.time())
+    session.add_all([
+        # overlaps the search: hides room 102 (id room2)
+        Booking(guest_id=guest.id, room_id="room2", status="RESERVED",
+                planned_check_in=start + timedelta(days=1),
+                planned_check_out=start + timedelta(days=4)),
+        # ends the day the search starts: room 103 stays free
+        Booking(guest_id=guest.id, room_id="103", status="RESERVED",
+                planned_check_in=start - timedelta(days=2), planned_check_out=start),
+        # canceled: does not block 104
+        Booking(guest_id=guest.id, room_id="104", status="CANCELED",
+                planned_check_in=start, planned_check_out=start + timedelta(days=2)),
+    ])
+    await session.commit()
+
+    ids = {r["id"] for r in (await get_catalog(client)).json()["rooms"]}
+    assert "room2" not in ids
+    assert {"103", "104"} <= ids
+
+
+async def test_bad_requests(client, catalog):
+    assert (await get_catalog(client, floor="two")).status_code == 422
+    past = {"arrival": "2020-01-01", "departure": "2020-01-03"}
+    assert (await client.get("/rooms/catalog", params=past)).status_code == 422
