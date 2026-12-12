@@ -3,6 +3,7 @@ import { deleteItem, getItem, setItem } from '@/lib/storage';
 const TOKEN_KEY = 'nexus.token';
 const TRIP_KEY = 'nexus.trip';
 const STAFF_KEY = 'nexus.staff';
+const TRIPS_KEY = 'nexus.trips';
 
 // ---------- first-launch intro (kept when signing out) ----------
 
@@ -31,12 +32,18 @@ export async function setToken(token: string): Promise<void> {
   await setItem(TOKEN_KEY, token);
 }
 
-/** Sign out completely: token, guest trip and staff profile. */
-export async function clearToken(): Promise<void> {
+/** The current login stopped working (for example a 401). Other saved bookings stay in the list. */
+export async function clearActiveSession(): Promise<void> {
   cachedToken = null;
   await deleteItem(TOKEN_KEY);
   await clearTrip();
   await clearStaff();
+}
+
+/** Sign out completely: token, every saved booking, and the staff profile. */
+export async function clearToken(): Promise<void> {
+  await clearActiveSession();
+  await deleteItem(TRIPS_KEY);
 }
 
 // ---------- guest trip ----------
@@ -65,6 +72,44 @@ export async function setTrip(trip: Trip): Promise<void> {
 export async function clearTrip(): Promise<void> {
   cachedTrip = null;
   await deleteItem(TRIP_KEY);
+}
+
+// ---------- all the bookings saved on this phone ----------
+
+export type StoredTrip = Trip & { token: string };
+
+export async function getTrips(): Promise<StoredTrip[]> {
+  try {
+    const raw = await getItem(TRIPS_KEY);
+    const list = raw ? (JSON.parse(raw) as StoredTrip[]) : [];
+    if (list.length) return list;
+  } catch {
+    // fall through to the single trip below
+  }
+  // A phone from before this list existed: one booking, with its token stored apart.
+  const trip = await getTrip();
+  const token = await getToken();
+  return trip && token ? [{ ...trip, token }] : [];
+}
+
+/** Make this booking the one the rest of the app talks about. */
+export async function selectTrip(trip: StoredTrip): Promise<void> {
+  await setToken(trip.token);
+  await setTrip({ bookingId: trip.bookingId, guestId: trip.guestId });
+}
+
+/** Save a new booking on this phone and make it the current one. */
+export async function addTrip(trip: StoredTrip): Promise<void> {
+  const rest = (await getTrips()).filter((t) => t.bookingId !== trip.bookingId);
+  await setItem(TRIPS_KEY, JSON.stringify([trip, ...rest]));
+  await selectTrip(trip);
+}
+
+export async function removeTrip(bookingId: string): Promise<void> {
+  const rest = (await getTrips()).filter((t) => t.bookingId !== bookingId);
+  await setItem(TRIPS_KEY, JSON.stringify(rest));
+  const current = await getTrip();
+  if (current?.bookingId === bookingId) await clearActiveSession();
 }
 
 // ---------- staff profile (who is signed in, and their role) ----------

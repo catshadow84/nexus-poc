@@ -145,5 +145,9 @@ class OrderIn(BaseModel):
 class GuestUpdate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
 
+
+class PreferencesUpdate(BaseModel):
+    preferences: dict
+
 class DoorValue(BaseModel):
     locked: bool

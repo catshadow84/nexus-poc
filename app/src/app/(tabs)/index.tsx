@@ -132,7 +132,7 @@ export default function HomeScreen() {
           const b = await api(`/bookings/${trip.bookingId}`);
           if (cancelled) return;
           if (b.status !== 'CHECKED_IN') {
-            router.replace('/trips');
+            router.replace('/bookings');
             return;
           }
           setRoomId(b.room_id);
@@ -172,7 +172,7 @@ export default function HomeScreen() {
         if (!trip) return;
         try {
           const b = await api(`/bookings/${trip.bookingId}`);
-          if (live && b.status !== 'CHECKED_IN') router.replace('/trips');
+          if (live && b.status !== 'CHECKED_IN') router.replace('/bookings');
         } catch {
           // a 401 is handled by the main effect
         }
@@ -321,7 +321,7 @@ export default function HomeScreen() {
       <View style={styles.tiles}>
         <Pressable
           style={styles.tile}
-          onPress={() => router.push(`/nora?room_id=${roomId}`)}
+          onPress={() => router.push(`/nora?room_id=${roomId}&from=room`)}
           accessibilityRole="button"
         >
           <Text style={styles.tileIcon}>◉</Text>
@@ -335,7 +335,7 @@ export default function HomeScreen() {
             </Pressable>
             <Pressable
               style={styles.tile}
-              onPress={() => router.push(bookingId ? `/summary?booking_id=${bookingId}` : '/trips')}
+              onPress={() => router.push(bookingId ? `/summary?booking_id=${bookingId}` : '/bookings')}
               accessibilityRole="button"
             >
               <Text style={styles.tileIcon}>≡</Text>
@@ -547,7 +547,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
-  tileIcon: { color: brand.amber, fontSize: 20 },
+  tileIcon: { color: brand.amberText, fontSize: 20 },
   tileText: { color: brand.text, fontSize: 13, fontWeight: '600', textAlign: 'center' },
   pinBox: {
     marginTop: 12,
@@ -559,7 +559,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   pinLabel: { color: brand.muted, fontSize: 12, fontWeight: '700', letterSpacing: 0.5 },
-  pin: { color: brand.amber, fontSize: 34, fontWeight: '800', letterSpacing: 4, marginTop: 4 },
+  pin: { color: brand.navy, fontSize: 34, fontWeight: '800', letterSpacing: 4, marginTop: 4 },
   big: { color: brand.text, fontSize: 40, fontWeight: '800', marginTop: 10 },
   sliderLabel: { color: brand.muted, fontSize: 12, marginBottom: 2, letterSpacing: 0.5 },
   slider: { width: '100%', height: 36 },

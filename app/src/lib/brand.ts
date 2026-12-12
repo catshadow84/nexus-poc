@@ -1,17 +1,19 @@
-// NEXUS brand colors. Navy and amber come from the logo.
+// NEXUS brand colors. Navy and amber come from the logo. Light mode everywhere (staff and guests).
 export const brand = {
-  bg: '#0A1522',
-  surface: '#123150',
-  surfaceSoft: '#0F2840',
-  border: '#1F4468',
-  text: '#FFFFFF',
-  muted: '#9FB3C8',
+  bg: '#F4F7FA',
+  surface: '#FFFFFF',
+  surfaceSoft: '#EEF3F8',
+  border: '#DDE5EC',
+  text: '#0F2338',
+  muted: '#5C6E80',
   amber: '#F3991E',
+  amberText: '#B86E00', // amber that stays readable as text on white
+  navy: '#123150',
   onAmber: '#1A1200',
-  ok: '#34D399',
-  warn: '#F3991E',
-  danger: '#F87171',
-  info: '#60A5FA',
+  ok: '#12805C',
+  warn: '#B86E00',
+  danger: '#C0392B',
+  info: '#1D6FB8',
 };
 
 // Light theme for the guest booking flow (search, checkout). The staff app and

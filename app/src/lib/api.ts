@@ -1,5 +1,5 @@
 import { API_URL } from '@/config';
-import { clearToken, getToken } from '@/lib/session';
+import { clearActiveSession, getToken } from '@/lib/session';
 
 export class ApiError extends Error {
   status: number;
@@ -9,10 +9,10 @@ export class ApiError extends Error {
   }
 }
 
-type Options = { method?: string; body?: unknown };
+type Options = { method?: string; body?: unknown; token?: string };
 
 export async function api<T = any>(path: string, options: Options = {}): Promise<T> {
-  const token = await getToken();
+  const token = options.token ?? (await getToken());
   const headers: Record<string, string> = {};
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -47,7 +47,8 @@ export async function api<T = any>(path: string, options: Options = {}): Promise
   }
 
   if (!res.ok) {
-    if (res.status === 401) await clearToken();
+    // A call made with another booking's token must not log the current user out.
+    if (res.status === 401 && !options.token) await clearActiveSession();
     let detail = data && typeof data === 'object' && 'detail' in data ? data.detail : text;
     if (typeof detail !== 'string') detail = JSON.stringify(detail);
     throw new ApiError(res.status, String(detail).slice(0, 240) || `HTTP ${res.status}`);
