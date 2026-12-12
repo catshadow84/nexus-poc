@@ -150,3 +150,27 @@ class Issue(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+class Room(Base):
+    """One physical room in the hotel catalog.
+
+    Describes what the room is, never what it costs: prices and availability
+    come from Apaleo (see docs/DECISIONS.md). room_type must match the Apaleo
+    unit group name, so a room can be joined with its offer.
+    """
+
+    __tablename__ = "rooms"
+
+    # The id bookings, devices and doors use. The two rooms with (simulated)
+    # devices keep their old ids "room1" and "room2"; every other room uses its number.
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    number: Mapped[str] = mapped_column(String, unique=True, nullable=False)
+    floor: Mapped[int] = mapped_column(Integer, nullable=False)
+    room_type: Mapped[str] = mapped_column(String, nullable=False)
+    beds: Mapped[str] = mapped_column(String, nullable=False)
+    max_guests: Mapped[int] = mapped_column(Integer, nullable=False)
+    size_m2: Mapped[int] = mapped_column(Integer, nullable=False)
+    view: Mapped[str] = mapped_column(String, nullable=False)
+    amenities: Mapped[list] = mapped_column(JSON, default=list)
+    photo_key: Mapped[str | None] = mapped_column(String, nullable=True)
+    has_devices: Mapped[bool] = mapped_column(Boolean, default=False)
