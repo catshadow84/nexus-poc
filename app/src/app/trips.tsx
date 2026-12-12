@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { api } from '@/lib/api';
 import { light } from '@/lib/brand';
 import { groupPin, nightsBetween, prettyDate, prettyMoment } from '@/lib/dates';
 import { heroPhoto } from '@/lib/rooms';
-import { clearToken, getTrip } from '@/lib/session';
+import { getTrip } from '@/lib/session';
 import {
   GBanner,
   GCard,
@@ -61,13 +61,13 @@ export default function TripsScreen() {
     try {
       const trip = await getTrip();
       if (!trip) {
-        router.replace('/search');
+        router.replace('/bookings');
         return;
       }
       setBooking(await api<Booking>(`/bookings/${trip.bookingId}`));
     } catch (e: any) {
       if (e.status === 401) {
-        router.replace('/search');
+        router.replace('/bookings');
         return;
       }
       setError(e.message ?? 'Could not load your trip');
@@ -121,11 +121,6 @@ export default function TripsScreen() {
     }
   }
 
-  async function signOut() {
-    await clearToken();
-    router.replace('/search');
-  }
-
   const arrive = booking?.planned_check_in?.slice(0, 10);
   const depart = booking?.planned_check_out?.slice(0, 10);
   const nights = arrive && depart ? nightsBetween(arrive, depart) : null;
@@ -133,8 +128,8 @@ export default function TripsScreen() {
 
   return (
     <GScreen>
-      <TopBar />
-      <Text style={styles.title}>My trip</Text>
+      <TopBar onBack={() => router.navigate('/bookings')} />
+      <Text style={styles.title}>Your booking</Text>
 
       {loading && !booking && <ActivityIndicator style={{ marginTop: 32 }} color={light.navy} />}
       {error && <GBanner text={error} />}
@@ -177,11 +172,16 @@ export default function TripsScreen() {
                     onPress={checkIn}
                     disabled={busy}
                   />
+                  <GhostButton label="Prepare my room" onPress={() => router.push('/prepare')} />
                   <GhostButton label="Cancel reservation" onPress={confirmCancel} />
                 </>
               )}
               {booking.status === 'CHECKED_IN' && (
-                <PrimaryButton label="Open my room" onPress={() => router.replace('/')} />
+                <>
+                  <PrimaryButton label="Open room controls" onPress={() => router.replace('/')} />
+                  <GhostButton label="Room service" onPress={() => router.push('/services')} />
+                  <GhostButton label="Talk to NORA" onPress={() => router.push('/nora?from=room')} />
+                </>
               )}
               {booking.status === 'CHECKED_OUT' && (
                 <PrimaryButton
@@ -194,15 +194,9 @@ export default function TripsScreen() {
         </GCard>
       )}
 
-      <View style={{ marginTop: 18, gap: 10 }}>
-        <GhostButton label="Book another stay" onPress={() => router.push('/search')} />
-        <GhostButton label="Profile" onPress={() => router.push('/profile')} />
+      <View style={{ marginTop: 18 }}>
         <GhostButton label="Refresh" onPress={load} />
       </View>
-
-      <Pressable onPress={signOut} accessibilityRole="button" style={styles.signOut}>
-        <Text style={styles.signOutText}>Sign out</Text>
-      </Pressable>
     </GScreen>
   );
 }
@@ -236,6 +230,4 @@ const styles = StyleSheet.create({
   pinLabel: { color: light.muted, fontSize: 13, fontWeight: '700', letterSpacing: 0.5 },
   pin: { color: light.navy, fontSize: 36, fontWeight: '800', letterSpacing: 4, marginTop: 4 },
   pinNote: { color: light.muted, fontSize: 13, marginTop: 6, textAlign: 'center' },
-  signOut: { alignSelf: 'center', paddingVertical: 20, paddingHorizontal: 20 },
-  signOutText: { color: light.muted, fontSize: 15, fontWeight: '600' },
 });

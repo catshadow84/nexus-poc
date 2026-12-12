@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
 import { api } from '@/lib/api';
 import { light } from '@/lib/brand';
-import { getTrip } from '@/lib/session';
+import { clearToken, getTrip } from '@/lib/session';
 import {
   GBanner,
   GCard,
@@ -20,13 +20,17 @@ export default function ProfileScreen() {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const [signedIn, setSignedIn] = useState(true);
+
+  useFocusEffect(
+    useCallback(() => {
     (async () => {
       const trip = await getTrip();
       if (!trip) {
-        router.replace('/search');
+        setSignedIn(false);
         return;
       }
+      setSignedIn(true);
       setGuestId(trip.guestId);
       try {
         const g = await api<{ name: string; email: string }>(`/guests/${trip.guestId}`);
@@ -36,7 +40,16 @@ export default function ProfileScreen() {
         setError(e.message ?? 'Could not load your profile');
       }
     })();
-  }, []);
+    }, []),
+  );
+
+  async function signOut() {
+    await clearToken();
+    setGuestId(null);
+    setName('');
+    setEmail('');
+    setSignedIn(false);
+  }
 
   async function save() {
     if (!guestId) return;
@@ -59,9 +72,18 @@ export default function ProfileScreen() {
 
   return (
     <GScreen>
-      <TopBar onBack={() => router.back()} />
+      <TopBar />
       <Text style={styles.title}>Profile</Text>
 
+      {!signedIn ? (
+        <GCard>
+          <Text style={styles.readonly}>You have no bookings on this phone yet.</Text>
+          <View style={{ marginTop: 14 }}>
+            <PrimaryButton label="Find a room" onPress={() => router.navigate('/search')} />
+          </View>
+        </GCard>
+      ) : (
+        <>
       <GCard>
         <GField
           label="Full name"
@@ -85,6 +107,15 @@ export default function ProfileScreen() {
       <View style={{ marginTop: 18 }}>
         <PrimaryButton label="Save" onPress={save} />
       </View>
+          <Pressable onPress={signOut} accessibilityRole="button" style={styles.signOut}>
+            <Text style={styles.signOutText}>Sign out</Text>
+          </Pressable>
+        </>
+      )}
+
+      <Pressable onPress={() => router.push('/signin')} accessibilityRole="button" style={styles.signOut}>
+        <Text style={styles.signOutText}>Hotel staff sign-in</Text>
+      </Pressable>
     </GScreen>
   );
 }
@@ -101,5 +132,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     overflow: 'hidden',
   },
+  signOut: { alignSelf: 'center', paddingVertical: 18, paddingHorizontal: 20 },
+  signOutText: { color: light.muted, fontSize: 15, fontWeight: '600' },
   ok: { color: light.ok, fontWeight: '700', marginTop: 14 },
 });

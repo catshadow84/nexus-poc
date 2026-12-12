@@ -5,7 +5,7 @@ import { api } from '@/lib/api';
 import { light } from '@/lib/brand';
 import { money, prettyDate } from '@/lib/dates';
 import { roomPhoto } from '@/lib/rooms';
-import { setToken, setTrip } from '@/lib/session';
+import { addTrip } from '@/lib/session';
 import {
   GBanner,
   GCard,
@@ -70,8 +70,7 @@ export default function ReserveScreen() {
           rate_plan_id: p.rate_plan_id,
         },
       });
-      await setToken(booking.guest_token);
-      await setTrip({ bookingId: booking.id, guestId: booking.guest_id });
+      await addTrip({ bookingId: booking.id, guestId: booking.guest_id, token: booking.guest_token });
       router.replace('/trips');
     } catch (e: any) {
       setError(e.message ?? 'Something went wrong. Please try again.');

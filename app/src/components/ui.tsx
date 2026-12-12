@@ -8,6 +8,7 @@ import {
   TextInputProps,
   View,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { brand } from '@/lib/brand';
 
 /** "5 min ago" for a time the server sent (naive UTC, no Z at the end). */
@@ -31,6 +32,7 @@ export function roomLabel(roomId: string): string {
 export function Screen({ children }: { children: ReactNode }) {
   return (
     <View style={s.root}>
+      <StatusBar style="dark" />
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
@@ -139,7 +141,7 @@ export function Chip({
         selected && { backgroundColor: color },
       ]}
     >
-      <Text style={[s.chipText, { color: selected ? brand.onAmber : color }]}>{label}</Text>
+      <Text style={[s.chipText, { color: selected ? (tone === 'warn' ? brand.onAmber : '#FFFFFF') : color }]}>{label}</Text>
     </View>
   );
   return onPress ? (

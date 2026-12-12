@@ -151,7 +151,7 @@ function Stat({ value, label }: { value: string; label: string }) {
 }
 
 const styles = StyleSheet.create({
-  big: { color: brand.amber, fontSize: 34, fontWeight: '800' },
+  big: { color: brand.amberText, fontSize: 34, fontWeight: '800' },
   stats: { flexDirection: 'row', gap: 12, marginTop: 16 },
   statValue: { color: brand.text, fontSize: 20, fontWeight: '700' },
   statLabel: { color: brand.muted, fontSize: 12, marginTop: 2 },

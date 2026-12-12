@@ -9,7 +9,7 @@ from fastapi import Depends
 from .db import get_session, SessionLocal
 from .models import Guest, Booking, ServiceOrder, WebhookEvent
 from .schemas import (
-    GuestCreate, GuestOut, BookingCreate, BookingOut, BookingDetailOut, ChatIn, ApaleoBookingCreate, OfferOut, BookingCreatedOut, OrderIn, GuestUpdate,
+    GuestCreate, GuestOut, BookingCreate, BookingOut, BookingDetailOut, ChatIn, ApaleoBookingCreate, OfferOut, BookingCreatedOut, OrderIn, GuestUpdate, PreferencesUpdate,
 )
 from .booking_service import (
     get_guest, get_booking, check_in, check_out,
@@ -672,6 +672,38 @@ async def update_guest(
     await session.commit()
     await session.refresh(g)
     return g
+
+PREFERENCE_DEVICES = ("light", "central_ac", "curtain", "bose")
+
+
+@app.put("/guests/{guest_id}/preferences", response_model=GuestOut)
+async def set_preferences(
+    guest_id: str,
+    payload: PreferencesUpdate,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+):
+    """How the guest wants the room. Applied when they check in, so it can be set before arrival."""
+    if not (has_role(principal, "front_desk") or principal.guest_id == guest_id):
+        raise HTTPException(404, "guest not found")
+    g = await get_guest(session, guest_id)
+    if not g:
+        raise HTTPException(404, "guest not found")
+    registry = get_registry("room1")
+    clean: dict = {}
+    for key, value in payload.preferences.items():
+        if key not in PREFERENCE_DEVICES or not isinstance(value, dict):
+            raise HTTPException(422, f"Unknown room setting: {key}")
+        try:
+            registry.get(key).validate(value)
+        except Exception:
+            raise HTTPException(422, f"Invalid value for {key}")
+        clean[key] = value
+    g.preferences = clean
+    await session.commit()
+    await session.refresh(g)
+    return g
+
 
 @app.get("/scenes")
 def get_scenes():

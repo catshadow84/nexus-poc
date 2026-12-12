@@ -48,7 +48,7 @@ function actionLines(actions?: Action[]): string[] {
 }
 
 export default function NoraScreen() {
-  const params = useLocalSearchParams<{ room_id?: string }>();
+  const params = useLocalSearchParams<{ room_id?: string; from?: string }>();
   const roomId = params.room_id ?? 'room1';
   const [messages, setMessages] = useState<Message[]>([
     {
@@ -131,9 +131,13 @@ export default function NoraScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.back} accessibilityRole="button">
-          <Text style={styles.backText}>‹ Back</Text>
-        </Pressable>
+        {params.from === 'room' ? (
+          <Pressable onPress={() => router.back()} style={styles.back} accessibilityRole="button">
+            <Text style={styles.backText}>‹ Back</Text>
+          </Pressable>
+        ) : (
+          <View style={styles.back} />
+        )}
         <Text style={styles.title}>NORA{guestName ? ` · ${guestName.split(' ')[0]}` : ''}</Text>
         <View style={styles.back} />
       </View>
