@@ -19,3 +19,41 @@ export function roomPhoto(roomType: string | null | undefined): ImageSourcePropT
   for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
   return PHOTOS[hash % PHOTOS.length];
 }
+
+const PHOTO_BY_KEY: Record<string, ImageSourcePropType> = {
+  'room-1': PHOTOS[0],
+  'room-2': PHOTOS[1],
+  'room-3': PHOTOS[2],
+};
+
+/** The photo a catalog room names (photo_key), or one picked by its type. */
+export function catalogPhoto(photoKey: string | null | undefined, roomType: string) {
+  return (photoKey && PHOTO_BY_KEY[photoKey]) || roomPhoto(roomType);
+}
+
+const AMENITY_LABELS: Record<string, string> = {
+  wifi: 'Wi-Fi',
+  air_conditioning: 'Air conditioning',
+  smart_tv: 'Smart TV',
+  safe: 'Safe',
+  minibar: 'Minibar',
+  balcony: 'Balcony',
+  bathtub: 'Bathtub',
+  coffee_machine: 'Coffee machine',
+  work_desk: 'Work desk',
+  living_room: 'Living room',
+  smart_controls: 'Smart room controls',
+};
+
+export function amenityLabel(key: string): string {
+  return AMENITY_LABELS[key] ?? key.replace(/_/g, ' ');
+}
+
+const VIEW_LABELS: Record<string, string> = { sea: 'Sea view', city: 'City view', garden: 'Garden view' };
+
+export function viewLabel(view: string): string {
+  return VIEW_LABELS[view] ?? `${view} view`;
+}
+
+// Basics every room has: not worth a chip on the card.
+export const BASIC_AMENITIES = new Set(['wifi', 'air_conditioning', 'smart_tv', 'safe']);

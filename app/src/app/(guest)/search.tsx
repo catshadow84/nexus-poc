@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { api } from '@/lib/api';
+import { APALEO_TIMEOUT_MS, api } from '@/lib/api';
 import { light } from '@/lib/brand';
 import { addDays, money, nightsBetween, prettyDate, toIso } from '@/lib/dates';
-import { heroPhoto, roomPhoto } from '@/lib/rooms';
+import { BASIC_AMENITIES, amenityLabel, catalogPhoto, heroPhoto, viewLabel } from '@/lib/rooms';
 import { hasSeenWelcome } from '@/lib/session';
 import {
   Calendar,
@@ -27,17 +27,33 @@ type Offer = {
   bookable: boolean;
 };
 
-type Group = { roomType: string; offers: Offer[] };
+type CatalogRoom = {
+  id: string;
+  number: string;
+  floor: number;
+  room_type: string;
+  beds: string;
+  max_guests: number;
+  size_m2: number;
+  view: string;
+  amenities: string[];
+  photo_key: string | null;
+  has_devices: boolean;
+  price: number;
+  currency: string;
+  offers: Offer[]; // cheapest bookable first
+};
+
+type Catalog = { rooms: CatalogRoom[]; total: number };
 
 export default function SearchScreen() {
   const [start, setStart] = useState<string | null>(addDays(toIso(new Date()), 30));
   const [end, setEnd] = useState<string | null>(addDays(toIso(new Date()), 32));
   const [adults, setAdults] = useState(2);
   const [calendarOpen, setCalendarOpen] = useState(false);
-  const [offers, setOffers] = useState<Offer[] | null>(null);
+  const [rooms, setRooms] = useState<CatalogRoom[] | null>(null);
   const [searchedNights, setSearchedNights] = useState(0);
   const [searchedAdults, setSearchedAdults] = useState(2);
-  const [picked, setPicked] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,19 +66,6 @@ export default function SearchScreen() {
 
   const nights = start && end ? nightsBetween(start, end) : 0;
 
-  const groups: Group[] = useMemo(() => {
-    const map = new Map<string, Offer[]>();
-    for (const o of offers ?? []) {
-      const key = o.room_type ?? 'Room';
-      map.set(key, [...(map.get(key) ?? []), o]);
-    }
-    const list = [...map.entries()].map(([roomType, items]) => ({
-      roomType,
-      offers: [...items].sort((a, b) => a.total_amount - b.total_amount),
-    }));
-    return list.sort((a, b) => a.offers[0].total_amount - b.offers[0].total_amount);
-  }, [offers]);
-
   function changeDates(newStart: string | null, newEnd: string | null) {
     setStart(newStart);
     setEnd(newEnd);
@@ -72,14 +75,16 @@ export default function SearchScreen() {
   async function search() {
     if (!start || !end) return;
     setError(null);
-    setOffers(null);
-    setPicked({});
+    setRooms(null);
     setLoading(true);
     try {
-      const data = await api<Offer[]>(`/offers?arrival=${start}&departure=${end}&adults=${adults}`);
+      const data = await api<Catalog>(
+        `/rooms/catalog?arrival=${start}&departure=${end}&adults=${adults}&sort=price_asc`,
+        { timeoutMs: APALEO_TIMEOUT_MS },
+      );
       setSearchedNights(nights);
       setSearchedAdults(adults);
-      setOffers(data);
+      setRooms(data.rooms);
     } catch (e: any) {
       setError(e.message ?? 'Search failed. Is the server running?');
     } finally {
@@ -87,16 +92,7 @@ export default function SearchScreen() {
     }
   }
 
-  function chosenOffer(group: Group): Offer {
-    const id = picked[group.roomType];
-    return (
-      group.offers.find((o) => o.rate_plan_id === id) ??
-      group.offers.find((o) => o.bookable) ??
-      group.offers[0]
-    );
-  }
-
-  function reserve(o: Offer) {
+  function reserve(room: CatalogRoom, o: Offer) {
     if (!start || !end) return;
     router.push({
       pathname: '/reserve',
@@ -106,7 +102,9 @@ export default function SearchScreen() {
         nights: String(searchedNights),
         adults: String(searchedAdults),
         rate_plan_id: o.rate_plan_id,
-        room_type: o.room_type ?? 'Room',
+        room_type: room.room_type,
+        room_id: room.id,
+        room_number: room.number,
         rate_plan: o.rate_plan ?? '',
         total: String(o.total_amount),
         currency: o.currency,
@@ -174,72 +172,64 @@ export default function SearchScreen() {
 
       {loading && <ActivityIndicator style={{ marginTop: 24 }} color={light.navy} />}
       {error && <GBanner text={error} />}
-      {offers && offers.length === 0 && (
-        <GBanner tone="info" text="No rooms are available for these dates. Try different dates." />
+      {rooms && rooms.length === 0 && (
+        <GBanner tone="info" text="No rooms are free for these dates and guests. Try other dates." />
       )}
 
-      {groups.length > 0 && (
+      {rooms && rooms.length > 0 && (
         <Text style={styles.resultsTitle}>
-          {groups.length} room type{groups.length === 1 ? '' : 's'} · {searchedNights} night
+          {rooms.length} room{rooms.length === 1 ? '' : 's'} free · {searchedNights} night
           {searchedNights === 1 ? '' : 's'} · {searchedAdults} adult{searchedAdults === 1 ? '' : 's'}
         </Text>
       )}
 
-      {groups.map((group) => {
-        const chosen = chosenOffer(group);
-        const units = group.offers
-          .map((o) => o.available_units)
-          .filter((n): n is number => n != null);
-        const left = units.length ? Math.min(...units) : null;
+      {rooms?.map((room) => {
+        const offer = room.offers.find((o) => o.bookable);
+        const perNight = room.price / Math.max(searchedNights, 1);
+        const extras = room.amenities.filter((a) => !BASIC_AMENITIES.has(a)).slice(0, 3);
         return (
-          <GCard key={group.roomType} style={{ padding: 0 }}>
-            <Image source={roomPhoto(group.roomType)} style={styles.roomPhoto} resizeMode="cover" />
+          <GCard key={room.id} style={{ padding: 0 }}>
+            <Image
+              source={catalogPhoto(room.photo_key, room.room_type)}
+              style={styles.roomPhoto}
+              resizeMode="cover"
+            />
             <View style={{ padding: 16 }}>
-              <Text style={styles.roomTitle}>{group.roomType}</Text>
-              {left != null && left <= 3 && (
-                <Text style={styles.scarce}>
-                  {left === 1 ? 'Only 1 left' : `Only ${left} left`}
+              <View style={styles.titleRow}>
+                <Text style={styles.roomTitle}>{room.room_type}</Text>
+                <Text style={styles.roomNumber}>
+                  Room {room.number} · Floor {room.floor}
                 </Text>
+              </View>
+              <Text style={styles.facts}>
+                {room.beds} · {room.size_m2} m² · {viewLabel(room.view)} · up to {room.max_guests}{' '}
+                guest{room.max_guests === 1 ? '' : 's'}
+              </Text>
+
+              {extras.length > 0 && (
+                <View style={styles.chips}>
+                  {extras.map((a) => (
+                    <Text key={a} style={styles.chip}>
+                      {amenityLabel(a)}
+                    </Text>
+                  ))}
+                </View>
               )}
 
-              <View style={{ marginTop: 10, gap: 8 }}>
-                {group.offers.map((o) => {
-                  const on = o.rate_plan_id === chosen.rate_plan_id;
-                  return (
-                    <Pressable
-                      key={o.rate_plan_id}
-                      disabled={!o.bookable}
-                      onPress={() => setPicked({ ...picked, [group.roomType]: o.rate_plan_id })}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected: on }}
-                      style={[styles.rate, on && styles.rateOn, !o.bookable && { opacity: 0.5 }]}
-                    >
-                      <View style={[styles.radio, on && styles.radioOn]}>
-                        {on && <View style={styles.radioDot} />}
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.rateName}>{o.rate_plan ?? 'Standard rate'}</Text>
-                        {!o.bookable && (
-                          <Text style={styles.rateNote}>Needs a card. Real payments come later.</Text>
-                        )}
-                      </View>
-                      <View style={{ alignItems: 'flex-end' }}>
-                        <Text style={styles.rateTotal}>{money(o.total_amount, o.currency)}</Text>
-                        <Text style={styles.rateNote}>
-                          {money(o.total_amount / Math.max(searchedNights, 1), o.currency)} / night
-                        </Text>
-                      </View>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              <View style={{ marginTop: 14 }}>
-                <PrimaryButton
-                  label={`Reserve · ${money(chosen.total_amount, chosen.currency)}`}
-                  onPress={() => reserve(chosen)}
-                  disabled={!chosen.bookable}
-                />
+              <View style={styles.priceRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.rateTotal}>{money(room.price, room.currency)}</Text>
+                  <Text style={styles.rateNote}>
+                    {money(perNight, room.currency)} / night · {offer?.rate_plan ?? 'Standard rate'}
+                  </Text>
+                </View>
+                <View style={{ width: 150 }}>
+                  <PrimaryButton
+                    label={offer ? 'Reserve' : 'Card needed'}
+                    onPress={() => offer && reserve(room, offer)}
+                    disabled={!offer}
+                  />
+                </View>
               </View>
             </View>
           </GCard>
@@ -271,32 +261,23 @@ const styles = StyleSheet.create({
   hint: { color: light.muted, fontSize: 13, marginTop: 8 },
   divider: { height: 1, backgroundColor: light.line, marginVertical: 12 },
   resultsTitle: { color: light.muted, fontSize: 14, fontWeight: '600', marginTop: 22 },
-  roomPhoto: { width: '100%', height: 180 },
+  roomPhoto: { width: '100%', height: 170 },
+  titleRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
   roomTitle: { color: light.ink, fontSize: 20, fontWeight: '800' },
-  scarce: { color: light.danger, fontSize: 13, fontWeight: '700', marginTop: 4 },
-  rate: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderWidth: 1,
-    borderColor: light.line,
-    borderRadius: 14,
-    padding: 12,
-    backgroundColor: '#fff',
+  roomNumber: { color: light.muted, fontSize: 13, fontWeight: '700' },
+  facts: { color: light.muted, fontSize: 14, marginTop: 6 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
+  chip: {
+    color: light.navy,
+    backgroundColor: light.soft,
+    fontSize: 12,
+    fontWeight: '600',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    overflow: 'hidden',
   },
-  rateOn: { borderColor: light.navy, backgroundColor: light.soft },
-  radio: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: light.line,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioOn: { borderColor: light.navy },
-  radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: light.navy },
-  rateName: { color: light.ink, fontSize: 15, fontWeight: '700' },
-  rateTotal: { color: light.ink, fontSize: 16, fontWeight: '800' },
+  priceRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14 },
+  rateTotal: { color: light.ink, fontSize: 18, fontWeight: '800' },
   rateNote: { color: light.muted, fontSize: 12, marginTop: 2 },
 });

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { api } from '@/lib/api';
+import { APALEO_TIMEOUT_MS, api } from '@/lib/api';
 import { light } from '@/lib/brand';
 import { money, prettyDate } from '@/lib/dates';
 import { roomPhoto } from '@/lib/rooms';
@@ -25,6 +25,8 @@ export default function ReserveScreen() {
     adults: string;
     rate_plan_id: string;
     room_type: string;
+    room_id?: string;
+    room_number?: string;
     rate_plan: string;
     total: string;
     currency: string;
@@ -61,8 +63,10 @@ export default function ReserveScreen() {
       });
       const booking = await api<Created>('/bookings/apaleo', {
         method: 'POST',
+        timeoutMs: APALEO_TIMEOUT_MS,
         body: {
           guest_id: guest.id,
+          room_id: p.room_id || undefined,
           arrival: p.arrival,
           departure: p.departure,
           adults,
@@ -87,7 +91,10 @@ export default function ReserveScreen() {
       <GCard style={{ padding: 0 }}>
         <Image source={roomPhoto(p.room_type)} style={styles.photo} resizeMode="cover" />
         <View style={{ padding: 16 }}>
-          <Text style={styles.room}>{p.room_type}</Text>
+          <Text style={styles.room}>
+            {p.room_type}
+            {p.room_number ? ` · Room ${p.room_number}` : ''}
+          </Text>
           {p.rate_plan ? <Text style={styles.muted}>{p.rate_plan}</Text> : null}
 
           <View style={styles.divider} />
