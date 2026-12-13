@@ -51,6 +51,35 @@ async def assign_room(
     return None
 
 
+class RoomNotBookable(Exception):
+    """The room the guest picked cannot be booked; str(e) says why."""
+
+    def __init__(self, message: str, status: int = 409):
+        super().__init__(message)
+        self.status = status
+
+
+async def check_picked_room(
+    session: AsyncSession,
+    room_id: str,
+    room_type: str | None,
+    adults: int,
+    arrival: datetime,
+    departure: datetime,
+) -> str:
+    """Return room_id if the guest may book it with this offer, else raise RoomNotBookable."""
+    room = await session.get(Room, room_id)
+    if room is None:
+        raise RoomNotBookable("That room does not exist", status=404)
+    if room_type and room.room_type != room_type:
+        raise RoomNotBookable(f"That rate is for a {room_type}, but room {room.number} is a {room.room_type}")
+    if room.max_guests < adults:
+        raise RoomNotBookable(f"Room {room.number} sleeps at most {room.max_guests}")
+    if room.id in await busy_rooms(session, arrival, departure):
+        raise RoomNotBookable(f"Room {room.number} was just booked for those dates; please pick another")
+    return room.id
+
+
 # ---------- the room catalog ----------
 
 SORTS = ("price_asc", "price_desc", "size_desc", "floor_asc", "number_asc")

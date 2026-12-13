@@ -1,6 +1,6 @@
 import math
 from .nora import handle_message
-from .rooms import assign_room, room_catalog
+from .rooms import RoomNotBookable, assign_room, check_picked_room, room_catalog
 from .scenes import apply_scene, list_scenes
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,7 +35,7 @@ from .apaleo_sync import process_event
 from datetime import date, datetime, time as dtime, timedelta
 
 from .apaleo import (
-    ApaleoError, extract_ids, get_client, simplify_offer, split_name, validate_stay,
+    ApaleoError, close_client, extract_ids, get_client, simplify_offer, split_name, validate_stay,
 )
 
 from .auth import (
@@ -77,6 +77,7 @@ async def lifespan(app: FastAPI):
 
     yield
 
+    await close_client()
     await bus.stop()
 
 
@@ -415,9 +416,18 @@ async def create_apaleo_booking(
     # Pick the room before touching Apaleo, so a full hotel never leaves an orphan reservation.
     arrival_dt = datetime.combine(payload.arrival, dtime.min)
     departure_dt = datetime.combine(payload.departure, dtime.min)
-    room_id = await assign_room(session, arrival_dt, departure_dt)
-    if room_id is None:
-        raise HTTPException(409, "No room is free for those dates")
+    if payload.room_id:
+        room_type = (offer.get("unitGroup") or {}).get("name")
+        try:
+            room_id = await check_picked_room(
+                session, payload.room_id, room_type, payload.adults, arrival_dt, departure_dt
+            )
+        except RoomNotBookable as e:
+            raise HTTPException(e.status, str(e))
+    else:
+        room_id = await assign_room(session, arrival_dt, departure_dt)
+        if room_id is None:
+            raise HTTPException(409, "No room is free for those dates")
 
     quoted = offer.get("totalGrossAmount") or {}
     total_cents = (
