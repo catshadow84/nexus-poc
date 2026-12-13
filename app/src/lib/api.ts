@@ -9,7 +9,11 @@ export class ApiError extends Error {
   }
 }
 
-type Options = { method?: string; body?: unknown; token?: string };
+// timeoutMs: how long to wait before giving up. Calls the server answers by asking
+// Apaleo can take longer after a quiet spell (new connection, new token), so they pass more.
+type Options = { method?: string; body?: unknown; token?: string; timeoutMs?: number };
+
+export const APALEO_TIMEOUT_MS = 25000;
 
 export async function api<T = any>(path: string, options: Options = {}): Promise<T> {
   const token = options.token ?? (await getToken());
@@ -18,7 +22,7 @@ export async function api<T = any>(path: string, options: Options = {}): Promise
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 8000);
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
