@@ -63,6 +63,12 @@ class CatalogApaleo:
 
     def __init__(self):
         self.calls = []
+        self.created = 0
+
+    async def create_booking(self, offer, arrival, departure, adults, first, last, email):
+        self.created += 1
+        n = self.created
+        return {"id": f"BK{n}", "reservationIds": [{"id": f"BK{n}-1"}]}
 
     async def get_offers(self, property_id, arrival, departure, adults):
         self.calls.append((arrival, departure, adults))
@@ -168,3 +174,63 @@ async def test_bad_requests(client, catalog):
     assert (await get_catalog(client, floor="two")).status_code == 422
     past = {"arrival": "2020-01-01", "departure": "2020-01-03"}
     assert (await client.get("/rooms/catalog", params=past)).status_code == 422
+
+
+# ---------- POST /bookings/apaleo with a picked room ----------
+
+
+async def book_room(client, session, room_id, rate="DBL-SAVER", adults=2, n=1):
+    guest = Guest(name=f"Guest {n}", email=f"pick{n}@example.com")
+    session.add(guest)
+    await session.commit()
+    body = {
+        "guest_id": guest.id,
+        "arrival": ARRIVAL.isoformat(),
+        "departure": DEPARTURE.isoformat(),
+        "adults": adults,
+        "rate_plan_id": rate,
+    }
+    if room_id is not None:
+        body["room_id"] = room_id
+    return await client.post("/bookings/apaleo", json=body)
+
+
+async def test_guest_gets_the_room_they_picked(client, session, catalog):
+    response = await book_room(client, session, "305")
+    assert response.status_code == 200, response.text
+    booking = await session.get(Booking, response.json()["id"])
+    assert booking.room_id == "305"
+    assert booking.total_cents == 20000
+
+    # and the catalog no longer offers it for those dates
+    ids = {r["id"] for r in (await get_catalog(client)).json()["rooms"]}
+    assert "305" not in ids
+
+
+async def test_a_taken_room_is_refused_before_apaleo(client, session, catalog):
+    assert (await book_room(client, session, "305", n=1)).status_code == 200
+    response = await book_room(client, session, "305", n=2)
+    assert response.status_code == 409
+    assert "305" in response.json()["detail"]
+    assert catalog.created == 1  # no orphan reservation in Apaleo
+
+
+@pytest.mark.parametrize(
+    "room_id, rate, adults, status",
+    [
+        ("999", "DBL-SAVER", 2, 404),  # no such room
+        ("306", "DBL-SAVER", 2, 409),  # 306 is a Twin, the rate is for a Double
+        ("408", "STE", 5, 409),  # a suite sleeps 4 (and adults must be <= 6)
+    ],
+)
+async def test_a_room_that_does_not_fit_is_refused(client, session, catalog, room_id, rate, adults, status):
+    response = await book_room(client, session, room_id, rate=rate, adults=adults)
+    assert response.status_code == status, response.text
+    assert catalog.created == 0
+
+
+async def test_no_room_picked_falls_back_to_the_old_assignment(client, session, catalog):
+    response = await book_room(client, session, None)
+    assert response.status_code == 200, response.text
+    booking = await session.get(Booking, response.json()["id"])
+    assert booking.room_id == "room1"

@@ -63,7 +63,6 @@ export default function ReserveScreen() {
         method: 'POST',
         body: {
           guest_id: guest.id,
-          room_id: 'room1',
           arrival: p.arrival,
           departure: p.departure,
           adults,

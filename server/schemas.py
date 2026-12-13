@@ -165,7 +165,7 @@ class CatalogOut(BaseModel):
 
 class ApaleoBookingCreate(BaseModel):
     guest_id: str
-    room_id: Optional[str] = None  # ignored: the server picks the room
+    room_id: Optional[str] = None  # a room from /rooms/catalog; empty = the server picks
     arrival: date
     departure: date
     adults: int = 2
