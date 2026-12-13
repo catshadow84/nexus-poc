@@ -116,6 +116,8 @@ async def test_filters(client, catalog):
     data = (await get_catalog(client, type="Double,Twin", view="sea", floor="3,4")).json()
     numbers = [r["number"] for r in data["rooms"]]
     assert numbers == ["302", "303", "304", "305", "402", "403", "404", "405"]
+    assert data["total"] == 8
+    assert data["available"] == 30  # every free room, before the filters
     # options describe every free room, not just the filtered ones
     assert data["options"]["floors"] == [1, 2, 3, 4]
 

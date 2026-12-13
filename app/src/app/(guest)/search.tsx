@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { APALEO_TIMEOUT_MS, api } from '@/lib/api';
@@ -15,6 +15,15 @@ import {
   Stepper,
   TopBar,
 } from '@/components/guest-ui';
+import {
+  FilterOptions,
+  Filters,
+  NO_FILTERS,
+  RoomFilters,
+  Sort,
+  activeFilterCount,
+  filterQuery,
+} from '@/components/room-filters';
 
 type Offer = {
   rate_plan_id: string;
@@ -44,7 +53,11 @@ type CatalogRoom = {
   offers: Offer[]; // cheapest bookable first
 };
 
-type Catalog = { rooms: CatalogRoom[]; total: number };
+type Catalog = { rooms: CatalogRoom[]; total: number; available: number; options: FilterOptions };
+
+// What the shown results were searched for. Filters, sorting and Reserve use these,
+// not the date picker, which the guest may have changed since.
+type Searched = { start: string; end: string; adults: number; nights: number };
 
 export default function SearchScreen() {
   const [start, setStart] = useState<string | null>(addDays(toIso(new Date()), 30));
@@ -52,9 +65,14 @@ export default function SearchScreen() {
   const [adults, setAdults] = useState(2);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [rooms, setRooms] = useState<CatalogRoom[] | null>(null);
-  const [searchedNights, setSearchedNights] = useState(0);
-  const [searchedAdults, setSearchedAdults] = useState(2);
+  const [available, setAvailable] = useState(0);
+  const [options, setOptions] = useState<FilterOptions | null>(null);
+  const [searched, setSearched] = useState<Searched | null>(null);
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [sort, setSort] = useState<Sort>('price_asc');
   const [loading, setLoading] = useState(false);
+  const [refining, setRefining] = useState(false);
+  const lastRequest = useRef(0);
   const [error, setError] = useState<string | null>(null);
 
   // First time on this device: show the three intro slides.
@@ -72,35 +90,57 @@ export default function SearchScreen() {
     if (newStart && newEnd) setCalendarOpen(false);
   }
 
-  async function search() {
-    if (!start || !end) return;
+  async function load(q: Searched, f: Filters, so: Sort, fresh: boolean) {
+    const id = ++lastRequest.current;
     setError(null);
-    setRooms(null);
-    setLoading(true);
+    if (fresh) {
+      setRooms(null);
+      setLoading(true);
+    } else {
+      setRefining(true);
+    }
     try {
       const data = await api<Catalog>(
-        `/rooms/catalog?arrival=${start}&departure=${end}&adults=${adults}&sort=price_asc`,
+        `/rooms/catalog?arrival=${q.start}&departure=${q.end}&adults=${q.adults}&${filterQuery(f, so)}`,
         { timeoutMs: APALEO_TIMEOUT_MS },
       );
-      setSearchedNights(nights);
-      setSearchedAdults(adults);
+      if (id !== lastRequest.current) return; // a newer search or filter change won
+      setSearched(q);
       setRooms(data.rooms);
+      setAvailable(data.available);
+      setOptions(data.options);
     } catch (e: any) {
-      setError(e.message ?? 'Search failed. Is the server running?');
+      if (id === lastRequest.current) setError(e.message ?? 'Search failed. Is the server running?');
     } finally {
-      setLoading(false);
+      if (id === lastRequest.current) {
+        setLoading(false);
+        setRefining(false);
+      }
     }
   }
 
-  function reserve(room: CatalogRoom, o: Offer) {
+  function search() {
     if (!start || !end) return;
+    setFilters(NO_FILTERS); // new dates or guests: start from every free room
+    load({ start, end, adults, nights }, NO_FILTERS, sort, true);
+  }
+
+  function refine(f: Filters, so: Sort) {
+    if (!searched) return;
+    setFilters(f);
+    setSort(so);
+    load(searched, f, so, false);
+  }
+
+  function reserve(room: CatalogRoom, o: Offer) {
+    if (!searched) return;
     router.push({
       pathname: '/reserve',
       params: {
-        arrival: start,
-        departure: end,
-        nights: String(searchedNights),
-        adults: String(searchedAdults),
+        arrival: searched.start,
+        departure: searched.end,
+        nights: String(searched.nights),
+        adults: String(searched.adults),
         rate_plan_id: o.rate_plan_id,
         room_type: room.room_type,
         room_id: room.id,
@@ -172,23 +212,32 @@ export default function SearchScreen() {
 
       {loading && <ActivityIndicator style={{ marginTop: 24 }} color={light.navy} />}
       {error && <GBanner text={error} />}
-      {rooms && rooms.length === 0 && (
-        <GBanner tone="info" text="No rooms are free for these dates and guests. Try other dates." />
+      {searched && options && available > 0 && (
+        <RoomFilters options={options} filters={filters} sort={sort} onChange={refine} />
       )}
 
-      {rooms && rooms.length > 0 && (
+      {rooms && available === 0 && (
+        <GBanner tone="info" text="No rooms are free for these dates and guests. Try other dates." />
+      )}
+      {rooms && available > 0 && rooms.length === 0 && (
+        <GBanner tone="info" text="No free room matches these filters. Remove one to see more." />
+      )}
+
+      {searched && rooms && rooms.length > 0 && (
         <Text style={styles.resultsTitle}>
-          {rooms.length} room{rooms.length === 1 ? '' : 's'} free · {searchedNights} night
-          {searchedNights === 1 ? '' : 's'} · {searchedAdults} adult{searchedAdults === 1 ? '' : 's'}
+          {activeFilterCount(filters) > 0 ? `${rooms.length} of ${available}` : rooms.length} room
+          {rooms.length === 1 && !activeFilterCount(filters) ? '' : 's'} free · {searched.nights} night
+          {searched.nights === 1 ? '' : 's'} · {searched.adults} adult{searched.adults === 1 ? '' : 's'}
+          {refining ? '  ·  updating…' : ''}
         </Text>
       )}
 
       {rooms?.map((room) => {
         const offer = room.offers.find((o) => o.bookable);
-        const perNight = room.price / Math.max(searchedNights, 1);
+        const perNight = room.price / Math.max(searched?.nights ?? 1, 1);
         const extras = room.amenities.filter((a) => !BASIC_AMENITIES.has(a)).slice(0, 3);
         return (
-          <GCard key={room.id} style={{ padding: 0 }}>
+          <GCard key={room.id} style={{ padding: 0, opacity: refining ? 0.6 : 1 }}>
             <Image
               source={catalogPhoto(room.photo_key, room.room_type)}
               style={styles.roomPhoto}
@@ -260,7 +309,7 @@ const styles = StyleSheet.create({
   caret: { color: light.navy, fontSize: 18, paddingLeft: 12 },
   hint: { color: light.muted, fontSize: 13, marginTop: 8 },
   divider: { height: 1, backgroundColor: light.line, marginVertical: 12 },
-  resultsTitle: { color: light.muted, fontSize: 14, fontWeight: '600', marginTop: 22 },
+  resultsTitle: { color: light.muted, fontSize: 14, fontWeight: '600', marginTop: 16 },
   roomPhoto: { width: '100%', height: 170 },
   titleRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
   roomTitle: { color: light.ink, fontSize: 20, fontWeight: '800' },

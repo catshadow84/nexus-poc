@@ -130,7 +130,8 @@ async def room_catalog(
     offers are already simplified (see apaleo.simplify_offer). A room is shown
     only if Apaleo sells its type for these dates (prices and availability come
     from Apaleo), it fits the guests, and no other stay overlaps. `options`
-    lists the filter values that would still find a room, before filtering.
+    lists the filter values that would still find a room, and `available` counts
+    the free rooms, both before filtering.
     """
     by_type: dict[str, list[dict]] = {}
     for o in offers:
@@ -168,4 +169,4 @@ async def room_catalog(
         and (not amenities or amenities.issubset(r["amenities"]))
     ]
     shown.sort(key=_sort_key(sort))
-    return {"rooms": shown, "total": len(shown), "options": options}
+    return {"rooms": shown, "total": len(shown), "available": len(free), "options": options}
