@@ -7,9 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import Depends
 
 from .db import get_session, SessionLocal
-from .models import Guest, Booking, ServiceOrder, WebhookEvent
+from .models import Guest, Booking, Room, ServiceOrder, WebhookEvent
 from .schemas import (
-    GuestCreate, GuestOut, BookingCreate, BookingOut, BookingDetailOut, ChatIn, ApaleoBookingCreate, OfferOut, BookingCreatedOut, CatalogOut, CatalogSort, OrderIn, GuestUpdate, PreferencesUpdate,
+    GuestCreate, GuestOut, BookingCreate, BookingOut, BookingDetailOut, ChatIn, ApaleoBookingCreate, OfferOut, BookingCreatedOut, CatalogOut, CatalogRoomOut, CatalogSort, OrderIn, GuestUpdate, PreferencesUpdate,
 )
 from .booking_service import (
     get_guest, get_booking, check_in, check_out,
@@ -339,6 +339,23 @@ def _csv(value: str | None) -> set[str] | None:
     return items or None
 
 
+async def _offers_for(arrival: date, departure: date, adults: int) -> list[dict]:
+    """Simplified Apaleo offers for a stay, or an HTTP error the app can show."""
+    try:
+        validate_stay(arrival, departure, adults)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    client = get_client()
+    try:
+        offers = await client.get_offers(
+            client.property_id, arrival.isoformat(), departure.isoformat(), adults
+        )
+    except ApaleoError:
+        logging.exception("Apaleo offers request failed")
+        raise HTTPException(502, "Booking provider unavailable")
+    return [simplify_offer(o) for o in offers]
+
+
 @app.get("/rooms/catalog", response_model=CatalogOut)
 async def rooms_catalog(
     arrival: date,
@@ -354,21 +371,13 @@ async def rooms_catalog(
     """Free rooms for a stay, with prices from Apaleo. List filters take
     comma-separated values (type=Double,Twin); every amenity listed must be present."""
     try:
-        validate_stay(arrival, departure, adults)
         floors = {int(f) for f in _csv(floor) or ()} or None
-    except ValueError as e:
-        raise HTTPException(422, str(e))
-    client = get_client()
-    try:
-        offers = await client.get_offers(
-            client.property_id, arrival.isoformat(), departure.isoformat(), adults
-        )
-    except ApaleoError:
-        logging.exception("Apaleo offers request failed")
-        raise HTTPException(502, "Booking provider unavailable")
+    except ValueError:
+        raise HTTPException(422, "floor must be numbers, e.g. floor=2,3")
+    offers = await _offers_for(arrival, departure, adults)
     return await room_catalog(
         session,
-        [simplify_offer(o) for o in offers],
+        offers,
         datetime.combine(arrival, dtime.min),
         datetime.combine(departure, dtime.min),
         adults,
@@ -378,6 +387,33 @@ async def rooms_catalog(
         amenities=_csv(amenity),
         sort=sort,
     )
+
+
+@app.get("/rooms/catalog/{room_id}", response_model=CatalogRoomOut)
+async def catalog_room(
+    room_id: str,
+    arrival: date,
+    departure: date,
+    adults: int = 2,
+    session: AsyncSession = Depends(get_session),
+):
+    """One room with its Apaleo offers for a stay. 404 if there is no such room,
+    409 if it is taken, too small, or Apaleo does not sell its type for those dates."""
+    room = await session.get(Room, room_id)
+    if room is None:
+        raise HTTPException(404, "That room does not exist")
+    offers = await _offers_for(arrival, departure, adults)
+    result = await room_catalog(
+        session,
+        offers,
+        datetime.combine(arrival, dtime.min),
+        datetime.combine(departure, dtime.min),
+        adults,
+        room_ids={room_id},
+    )
+    if not result["rooms"]:
+        raise HTTPException(409, f"Room {room.number} is not available for these dates and guests")
+    return result["rooms"][0]
 
 
 @app.post("/bookings/apaleo", response_model=BookingCreatedOut)

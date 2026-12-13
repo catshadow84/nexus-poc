@@ -4,7 +4,14 @@ import { router } from 'expo-router';
 import { APALEO_TIMEOUT_MS, api } from '@/lib/api';
 import { light } from '@/lib/brand';
 import { addDays, money, nightsBetween, prettyDate, toIso } from '@/lib/dates';
-import { BASIC_AMENITIES, amenityLabel, catalogPhoto, heroPhoto, viewLabel } from '@/lib/rooms';
+import {
+  BASIC_AMENITIES,
+  CatalogRoom,
+  amenityLabel,
+  catalogPhoto,
+  heroPhoto,
+  viewLabel,
+} from '@/lib/rooms';
 import { hasSeenWelcome } from '@/lib/session';
 import {
   Calendar,
@@ -24,34 +31,6 @@ import {
   activeFilterCount,
   filterQuery,
 } from '@/components/room-filters';
-
-type Offer = {
-  rate_plan_id: string;
-  room_type: string | null;
-  rate_plan: string | null;
-  total_amount: number;
-  currency: string;
-  guarantee: string | null;
-  available_units: number | null;
-  bookable: boolean;
-};
-
-type CatalogRoom = {
-  id: string;
-  number: string;
-  floor: number;
-  room_type: string;
-  beds: string;
-  max_guests: number;
-  size_m2: number;
-  view: string;
-  amenities: string[];
-  photo_key: string | null;
-  has_devices: boolean;
-  price: number;
-  currency: string;
-  offers: Offer[]; // cheapest bookable first
-};
 
 type Catalog = { rooms: CatalogRoom[]; total: number; available: number; options: FilterOptions };
 
@@ -132,22 +111,16 @@ export default function SearchScreen() {
     load(searched, f, so, false);
   }
 
-  function reserve(room: CatalogRoom, o: Offer) {
+  function openRoom(room: CatalogRoom) {
     if (!searched) return;
     router.push({
-      pathname: '/reserve',
+      pathname: '/room',
       params: {
+        room_id: room.id,
         arrival: searched.start,
         departure: searched.end,
-        nights: String(searched.nights),
         adults: String(searched.adults),
-        rate_plan_id: o.rate_plan_id,
-        room_type: room.room_type,
-        room_id: room.id,
-        room_number: room.number,
-        rate_plan: o.rate_plan ?? '',
-        total: String(o.total_amount),
-        currency: o.currency,
+        nights: String(searched.nights),
       },
     });
   }
@@ -237,51 +210,55 @@ export default function SearchScreen() {
         const perNight = room.price / Math.max(searched?.nights ?? 1, 1);
         const extras = room.amenities.filter((a) => !BASIC_AMENITIES.has(a)).slice(0, 3);
         return (
-          <GCard key={room.id} style={{ padding: 0, opacity: refining ? 0.6 : 1 }}>
-            <Image
-              source={catalogPhoto(room.photo_key, room.room_type)}
-              style={styles.roomPhoto}
-              resizeMode="cover"
-            />
-            <View style={{ padding: 16 }}>
-              <View style={styles.titleRow}>
-                <Text style={styles.roomTitle}>{room.room_type}</Text>
-                <Text style={styles.roomNumber}>
-                  Room {room.number} · Floor {room.floor}
-                </Text>
-              </View>
-              <Text style={styles.facts}>
-                {room.beds} · {room.size_m2} m² · {viewLabel(room.view)} · up to {room.max_guests}{' '}
-                guest{room.max_guests === 1 ? '' : 's'}
-              </Text>
-
-              {extras.length > 0 && (
-                <View style={styles.chips}>
-                  {extras.map((a) => (
-                    <Text key={a} style={styles.chip}>
-                      {amenityLabel(a)}
-                    </Text>
-                  ))}
-                </View>
-              )}
-
-              <View style={styles.priceRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.rateTotal}>{money(room.price, room.currency)}</Text>
-                  <Text style={styles.rateNote}>
-                    {money(perNight, room.currency)} / night · {offer?.rate_plan ?? 'Standard rate'}
+          <Pressable
+            key={room.id}
+            onPress={() => openRoom(room)}
+            accessibilityRole="button"
+            accessibilityLabel={`${room.room_type}, room ${room.number}`}
+          >
+            <GCard style={{ padding: 0, opacity: refining ? 0.6 : 1 }}>
+              <Image
+                source={catalogPhoto(room.photo_key, room.room_type)}
+                style={styles.roomPhoto}
+                resizeMode="cover"
+              />
+              <View style={{ padding: 16 }}>
+                <View style={styles.titleRow}>
+                  <Text style={styles.roomTitle}>{room.room_type}</Text>
+                  <Text style={styles.roomNumber}>
+                    Room {room.number} · Floor {room.floor}
                   </Text>
                 </View>
-                <View style={{ width: 150 }}>
-                  <PrimaryButton
-                    label={offer ? 'Reserve' : 'Card needed'}
-                    onPress={() => offer && reserve(room, offer)}
-                    disabled={!offer}
-                  />
+                <Text style={styles.facts}>
+                  {room.beds} · {room.size_m2} m² · {viewLabel(room.view)} · up to {room.max_guests}{' '}
+                  guest{room.max_guests === 1 ? '' : 's'}
+                </Text>
+
+                {extras.length > 0 && (
+                  <View style={styles.chips}>
+                    {extras.map((a) => (
+                      <Text key={a} style={styles.chip}>
+                        {amenityLabel(a)}
+                      </Text>
+                    ))}
+                  </View>
+                )}
+
+                <View style={styles.priceRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.rateTotal}>{money(room.price, room.currency)}</Text>
+                    <Text style={styles.rateNote}>
+                      {money(perNight, room.currency)} / night · {offer?.rate_plan ?? 'Standard rate'}
+                    </Text>
+                  </View>
+                  {/* The whole card is the button; this only looks like one. */}
+                  <View style={styles.seeRoom}>
+                    <Text style={styles.seeRoomText}>See room</Text>
+                  </View>
                 </View>
               </View>
-            </View>
-          </GCard>
+            </GCard>
+          </Pressable>
         );
       })}
     </GScreen>
@@ -329,4 +306,12 @@ const styles = StyleSheet.create({
   priceRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14 },
   rateTotal: { color: light.ink, fontSize: 18, fontWeight: '800' },
   rateNote: { color: light.muted, fontSize: 12, marginTop: 2 },
+  seeRoom: {
+    width: 150,
+    backgroundColor: light.amber,
+    borderRadius: 14,
+    paddingVertical: 15,
+    alignItems: 'center',
+  },
+  seeRoomText: { color: light.onAmber, fontSize: 16, fontWeight: '700' },
 });

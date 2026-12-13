@@ -57,3 +57,33 @@ export function viewLabel(view: string): string {
 
 // Basics every room has: not worth a chip on the card.
 export const BASIC_AMENITIES = new Set(['wifi', 'air_conditioning', 'smart_tv', 'safe']);
+
+// ---------- what /rooms/catalog returns ----------
+
+export type Offer = {
+  rate_plan_id: string;
+  room_type: string | null;
+  rate_plan: string | null;
+  total_amount: number;
+  currency: string;
+  guarantee: string | null;
+  available_units: number | null;
+  bookable: boolean;
+};
+
+export type CatalogRoom = {
+  id: string;
+  number: string;
+  floor: number;
+  room_type: string;
+  beds: string;
+  max_guests: number;
+  size_m2: number;
+  view: string;
+  amenities: string[];
+  photo_key: string | null;
+  has_devices: boolean;
+  price: number;
+  currency: string;
+  offers: Offer[]; // cheapest bookable first
+};

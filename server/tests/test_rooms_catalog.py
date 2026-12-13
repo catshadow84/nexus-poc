@@ -236,3 +236,38 @@ async def test_no_room_picked_falls_back_to_the_old_assignment(client, session, 
     assert response.status_code == 200, response.text
     booking = await session.get(Booking, response.json()["id"])
     assert booking.room_id == "room1"
+
+
+# ---------- GET /rooms/catalog/{room_id} ----------
+
+
+async def get_room(client, room_id, **params):
+    query = {"arrival": ARRIVAL.isoformat(), "departure": DEPARTURE.isoformat(), **params}
+    return await client.get(f"/rooms/catalog/{room_id}", params=query)
+
+
+async def test_one_free_room_with_its_offers(client, catalog):
+    response = await get_room(client, "408")
+    assert response.status_code == 200, response.text
+    room = response.json()
+    assert room["number"] == "408" and room["room_type"] == "Suite"
+    assert room["price"] == 600.0
+    assert [o["rate_plan_id"] for o in room["offers"]] == ["STE", "STE-PREPAY"]
+    assert "living_room" in room["amenities"]
+
+
+async def test_one_room_that_cannot_be_offered(client, session, catalog):
+    assert (await get_room(client, "999")).status_code == 404
+    assert (await get_room(client, "room1")).status_code == 409  # 101, a Single: none sold here
+    assert (await get_room(client, "305", adults=3)).status_code == 409  # a Double sleeps 2
+
+    guest = Guest(name="Taken", email="taken305@example.com")
+    session.add(guest)
+    await session.flush()
+    start = datetime.combine(ARRIVAL, datetime.min.time())
+    session.add(Booking(guest_id=guest.id, room_id="305", status="RESERVED",
+                        planned_check_in=start, planned_check_out=start + timedelta(days=2)))
+    await session.commit()
+    response = await get_room(client, "305")
+    assert response.status_code == 409
+    assert "305" in response.json()["detail"]

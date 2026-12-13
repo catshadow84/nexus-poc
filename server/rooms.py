@@ -123,6 +123,7 @@ async def room_catalog(
     views: set[str] | None = None,
     floors: set[int] | None = None,
     amenities: set[str] | None = None,
+    room_ids: set[str] | None = None,
     sort: str = "price_asc",
 ) -> dict:
     """Free rooms for these dates, each with the Apaleo offers for its type.
@@ -167,6 +168,7 @@ async def room_catalog(
         and (not views or r["view"] in views)
         and (not floors or r["floor"] in floors)
         and (not amenities or amenities.issubset(r["amenities"]))
+        and (not room_ids or r["id"] in room_ids)
     ]
     shown.sort(key=_sort_key(sort))
     return {"rooms": shown, "total": len(shown), "available": len(free), "options": options}
