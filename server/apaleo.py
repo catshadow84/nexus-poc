@@ -64,7 +64,7 @@ def extract_ids(response: dict) -> tuple[str, str]:
 
 
 class ApaleoClient:
-    def __init__(self) -> None:
+    def __init__(self, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.client_id = os.getenv("APALEO_CLIENT_ID")
         self.client_secret = os.getenv("APALEO_CLIENT_SECRET")
         self.property_id = os.getenv("APALEO_PROPERTY_ID")
@@ -74,6 +74,25 @@ class ApaleoClient:
             raise ApaleoError("Set APALEO_PROPERTY_ID in .env")
         self._token: str | None = None
         self._expires_at = 0.0
+        self._transport = transport
+        self._http: httpx.AsyncClient | None = None
+
+    def _client(self) -> httpx.AsyncClient:
+        """One connection pool for every call. A new connection to Apaleo costs a DNS
+        lookup and a TLS handshake (measured at up to 5 s on a slow network), so keep
+        connections open between requests instead of opening one per call."""
+        if self._http is None or self._http.is_closed:
+            self._http = httpx.AsyncClient(
+                timeout=30,
+                transport=self._transport,
+                limits=httpx.Limits(keepalive_expiry=120),
+            )
+        return self._http
+
+    async def aclose(self) -> None:
+        if self._http is not None:
+            await self._http.aclose()
+            self._http = None
 
     async def _get_token(self, http: httpx.AsyncClient) -> str:
         # Reuse the token until 60 seconds before it expires.
@@ -100,15 +119,15 @@ class ApaleoClient:
         base: str = API_URL,
     ) -> dict:
         try:
-            async with httpx.AsyncClient(timeout=30) as http:
-                token = await self._get_token(http)
-                resp = await http.request(
-                    method,
-                    base + path,
-                    params=params,
-                    json=json,
-                    headers={"Authorization": f"Bearer {token}"},
-                )
+            http = self._client()
+            token = await self._get_token(http)
+            resp = await http.request(
+                method,
+                base + path,
+                params=params,
+                json=json,
+                headers={"Authorization": f"Bearer {token}"},
+            )
         except httpx.HTTPError as e:
             raise ApaleoError(f"Network error talking to Apaleo: {e!r}") from e
         if resp.status_code not in (200, 201, 202, 204):
@@ -200,3 +219,9 @@ async def _main() -> None:
 
 if __name__ == "__main__":
     asyncio.run(_main())
+
+
+async def close_client() -> None:
+    """Close the shared client's connections (on server shutdown)."""
+    if _client is not None:
+        await _client.aclose()
