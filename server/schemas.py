@@ -160,6 +160,7 @@ class CatalogOptions(BaseModel):
 class CatalogOut(BaseModel):
     rooms: list[CatalogRoomOut]
     total: int
+    available: int  # free rooms before filters
     options: CatalogOptions
 
 
