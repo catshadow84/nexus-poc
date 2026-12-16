@@ -3,42 +3,35 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { light } from '@/lib/brand';
 import { BASIC_AMENITIES, amenityLabel, viewLabel } from '@/lib/rooms';
 
-export type Sort = 'price_asc' | 'price_desc' | 'size_desc' | 'floor_asc' | 'number_asc';
+// Filters and sorting for the room types a search found (/rooms/types).
+export type Sort = 'price_asc' | 'price_desc' | 'size_desc';
 
 export type Filters = {
-  types: string[];
   views: string[];
-  floors: number[];
   amenities: string[];
 };
 
 export type FilterOptions = {
-  types: string[];
   views: string[];
-  floors: number[];
   amenities: string[];
 };
 
-export const NO_FILTERS: Filters = { types: [], views: [], floors: [], amenities: [] };
+export const NO_FILTERS: Filters = { views: [], amenities: [] };
 
 const SORTS: { key: Sort; label: string }[] = [
   { key: 'price_asc', label: 'Lowest price' },
   { key: 'price_desc', label: 'Highest price' },
   { key: 'size_desc', label: 'Largest' },
-  { key: 'floor_asc', label: 'Floor' },
-  { key: 'number_asc', label: 'Room number' },
 ];
 
 export function activeFilterCount(f: Filters): number {
-  return f.types.length + f.views.length + f.floors.length + f.amenities.length;
+  return f.views.length + f.amenities.length;
 }
 
-/** Query string for /rooms/catalog: list filters are comma separated. */
+/** Query string for /rooms/types: list filters are comma separated. */
 export function filterQuery(f: Filters, sort: Sort): string {
   const parts = [`sort=${sort}`];
-  if (f.types.length) parts.push(`type=${encodeURIComponent(f.types.join(','))}`);
   if (f.views.length) parts.push(`view=${encodeURIComponent(f.views.join(','))}`);
-  if (f.floors.length) parts.push(`floor=${f.floors.join(',')}`);
   if (f.amenities.length) parts.push(`amenity=${encodeURIComponent(f.amenities.join(','))}`);
   return parts.join('&');
 }
@@ -130,25 +123,11 @@ export function RoomFilters({
       {open && (
         <View>
           <Section
-            title="ROOM TYPE"
-            values={options.types}
-            selected={filters.types}
-            label={(v) => v}
-            onToggle={(v) => onChange({ ...filters, types: toggle(filters.types, v) }, sort)}
-          />
-          <Section
             title="VIEW"
             values={options.views}
             selected={filters.views}
             label={viewLabel}
             onToggle={(v) => onChange({ ...filters, views: toggle(filters.views, v) }, sort)}
-          />
-          <Section
-            title="FLOOR"
-            values={options.floors}
-            selected={filters.floors}
-            label={(v) => `Floor ${v}`}
-            onToggle={(v) => onChange({ ...filters, floors: toggle(filters.floors, v) }, sort)}
           />
           <Section
             title="MUST HAVE"
