@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .booking_service import CHECKED_IN, CHECKED_OUT, RESERVED
 from .models import Booking, Guest, Issue, Room, RoomStatus
-from .ops import known_rooms
+from .ops import known_rooms, room_order
 
 ROWS_SHOWN = 8  # the dashboard lists the first few; the front desk screen has them all
 
@@ -31,8 +31,7 @@ def _row(b: Booking, g: Guest) -> dict:
 
 async def _room_ids(session: AsyncSession) -> list[str]:
     """The hotel's rooms: the catalog when it exists, else the configured list."""
-    ids = list((await session.execute(select(Room.id))).scalars())
-    return ids or sorted(await known_rooms(session))
+    return sorted(await known_rooms(session), key=room_order)
 
 
 async def today(session: AsyncSession, day: date) -> dict:
@@ -111,4 +110,105 @@ async def today(session: AsyncSession, day: date) -> dict:
         },
         "housekeeping": cleaning,
         "open_issues": open_issues,
+    }
+
+
+# ---------- the room grid ----------
+
+def _short(b: Booking, g: Guest) -> dict:
+    return {
+        "booking_id": b.id,
+        "guest_name": g.name,
+        "arrival": b.planned_check_in.date().isoformat() if b.planned_check_in else None,
+        "departure": b.planned_check_out.date().isoformat() if b.planned_check_out else None,
+    }
+
+
+async def room_grid(session: AsyncSession, day: date) -> dict:
+    """Every catalog room by floor, with what is happening in it today.
+
+    status is one of:
+      occupied  a guest is checked in
+      arriving  a reservation starts today and the guest has not checked in yet
+      booked    a reservation covers tonight but did not start today (a late arrival)
+      free      nobody tonight
+    departing is set for an occupied room whose guest leaves today, and
+    next_arrival for a free room's next reservation.
+    """
+    start = datetime.combine(day, dtime.min)
+    end = start + timedelta(days=1)
+    rooms = list(
+        (await session.execute(select(Room).order_by(Room.floor, Room.number))).scalars()
+    )
+
+    pairs = (
+        await session.execute(
+            select(Booking, Guest)
+            .join(Guest, Guest.id == Booking.guest_id)
+            .where(
+                (Booking.status == CHECKED_IN)
+                | (
+                    (Booking.status == RESERVED)
+                    & (Booking.planned_check_out > start)
+                )
+            )
+            .order_by(Booking.planned_check_in)
+        )
+    ).all()
+    in_house: dict[str, tuple[Booking, Guest]] = {}
+    tonight: dict[str, tuple[Booking, Guest]] = {}
+    upcoming: dict[str, tuple[Booking, Guest]] = {}
+    for b, g in pairs:
+        if b.status == CHECKED_IN:
+            in_house.setdefault(b.room_id, (b, g))
+        elif b.planned_check_in and b.planned_check_in < end:
+            tonight.setdefault(b.room_id, (b, g))
+        elif b.planned_check_in:
+            upcoming.setdefault(b.room_id, (b, g))  # earliest first
+
+    states = {r.room_id: r.clean_state for r in (await session.execute(select(RoomStatus))).scalars()}
+    issues = dict(
+        (
+            await session.execute(
+                select(Issue.room_id, func.count())
+                .where(Issue.status != "resolved")
+                .group_by(Issue.room_id)
+            )
+        ).all()
+    )
+
+    summary = {"occupied": 0, "arriving": 0, "booked": 0, "free": 0, "departing": 0}
+    floors: dict[int, list[dict]] = {}
+    for room in rooms:
+        cell = {
+            "room_id": room.id,
+            "number": room.number,
+            "room_type": room.room_type,
+            "clean_state": states.get(room.id, "clean"),
+            "open_issues": issues.get(room.id, 0),
+            "status": "free",
+            "departing": False,
+            "guest": None,
+            "next_arrival": None,
+        }
+        if room.id in in_house:
+            b, g = in_house[room.id]
+            cell["status"] = "occupied"
+            cell["guest"] = _short(b, g)
+            cell["departing"] = bool(b.planned_check_out and b.planned_check_out < end)
+        elif room.id in tonight:
+            b, g = tonight[room.id]
+            cell["status"] = "arriving" if b.planned_check_in >= start else "booked"
+            cell["guest"] = _short(b, g)
+        if cell["status"] == "free" and room.id in upcoming:
+            b, _ = upcoming[room.id]
+            cell["next_arrival"] = b.planned_check_in.date().isoformat()
+        summary[cell["status"]] += 1
+        summary["departing"] += cell["departing"]
+        floors.setdefault(room.floor, []).append(cell)
+
+    return {
+        "day": day.isoformat(),
+        "floors": [{"floor": f, "rooms": cells} for f, cells in sorted(floors.items())],
+        "summary": summary,
     }

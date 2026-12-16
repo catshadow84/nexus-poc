@@ -117,3 +117,87 @@ async def test_guests_cannot_see_the_dashboard(client, session, make_booking):
     r = await client.get("/staff/today", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 403
     assert (await client.get("/staff/today")).status_code == 401
+
+
+# ---------- the room grid, GET /staff/rooms ----------
+
+
+async def grid(client, day=DAY):
+    r = await client.get(f"/staff/rooms?day={day.isoformat()}", headers=STAFF)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    cells = {c["room_id"]: c for f in body["floors"] for c in f["rooms"]}
+    return body, cells
+
+
+async def test_the_grid_has_every_catalog_room_by_floor(client, session):
+    await seed_rooms(session)
+    body, cells = await grid(client)
+    assert len(cells) == 40
+    floors = [f["floor"] for f in body["floors"]]
+    assert floors == sorted(floors)
+    first = body["floors"][0]["rooms"]
+    assert [c["number"] for c in first[:3]] == ["101", "102", "103"]
+    assert first[0]["room_id"] == "room1"
+    assert all(c["status"] == "free" and c["clean_state"] == "clean" for c in cells.values())
+    assert body["summary"] == {"occupied": 0, "arriving": 0, "booked": 0, "free": 40, "departing": 0}
+
+
+async def test_the_grid_shows_who_is_in_each_room(client, session, stay):
+    await seed_rooms(session)
+    here = await stay("103", -2, 2, "CHECKED_IN")
+    leaving = await stay("104", -2, 0, "CHECKED_IN")
+    coming = await stay("105", 0, 2)
+    late = await stay("106", -1, 1)  # reserved since yesterday, not here yet
+    await stay("107", 3, 5)  # later
+    await stay("108", 0, 2, "CANCELED")
+    await stay("109", -3, 0, "CHECKED_OUT")
+    body, cells = await grid(client)
+
+    assert cells["103"]["status"] == "occupied" and not cells["103"]["departing"]
+    assert cells["103"]["guest"]["booking_id"] == here.id
+    assert cells["104"]["status"] == "occupied" and cells["104"]["departing"]
+    assert cells["104"]["guest"]["booking_id"] == leaving.id
+    assert cells["105"]["status"] == "arriving"
+    assert cells["105"]["guest"]["booking_id"] == coming.id
+    assert cells["106"]["status"] == "booked"
+    assert cells["106"]["guest"]["booking_id"] == late.id
+    assert cells["107"]["status"] == "free" and cells["107"]["next_arrival"] == "2027-01-15"
+    assert cells["108"]["status"] == "free" and cells["108"]["guest"] is None
+    assert cells["109"]["status"] == "free"
+    assert body["summary"] == {
+        "occupied": 2, "arriving": 1, "booked": 1, "free": 36, "departing": 1,
+    }
+
+
+async def test_the_grid_shows_cleaning_and_issues(client, session):
+    await seed_rooms(session)
+    session.add_all(
+        [
+            RoomStatus(room_id="203", clean_state="dirty"),
+            Issue(room_id="203", title="Tap drips"),
+            Issue(room_id="203", title="Old", status="resolved"),
+        ]
+    )
+    await session.commit()
+    _, cells = await grid(client)
+    assert cells["203"]["clean_state"] == "dirty"
+    assert cells["203"]["open_issues"] == 1
+    assert cells["204"]["open_issues"] == 0
+
+
+async def test_housekeeping_follows_the_catalog(client, session):
+    await seed_rooms(session)
+    r = await client.get("/housekeeping/rooms", headers=STAFF)
+    ids = [row["room_id"] for row in r.json()["rooms"]]
+    assert len(ids) == 40
+    assert ids[:3] == ["room1", "room2", "103"]
+    assert "room3" not in ids
+
+
+async def test_guests_cannot_see_the_grid(client, session, make_booking):
+    booking = await make_booking()
+    token = await issue_guest_token(session, booking)
+    await session.commit()
+    r = await client.get("/staff/rooms", headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == 403

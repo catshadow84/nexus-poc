@@ -76,14 +76,18 @@ function Tune({
 }
 
 export default function HomeScreen() {
-  const { controls } = useLocalSearchParams<{ controls?: string }>();
+  const { controls, room } = useLocalSearchParams<{ controls?: string; room?: string }>();
   const [isGuest, setIsGuest] = useState(false);
   const [guestName, setGuestName] = useState<string | null>(null);
   const [state, setState] = useState<RoomState | null>(null);
   const [connected, setConnected] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const [bookingId, setBookingId] = useState<string | null>(null);
-  const [roomId, setRoomId] = useState<string>('room1');
+  const [roomId, setRoomId] = useState<string>(room || 'room1');
+  // Opening controls for another room (from the room grid) while this screen is mounted.
+  useEffect(() => {
+    if (room) setRoomId(room);
+  }, [room]);
   const [notice, setNotice] = useState<string | null>(null);
   const [doorPin, setDoorPin] = useState<string | null>(null);
   const [doorPinUntil, setDoorPinUntil] = useState<string | null>(null);
@@ -302,7 +306,7 @@ export default function HomeScreen() {
 
       {!isGuest && (
         <View style={st.chipRow}>
-          {(['room1', 'room2'] as const).map((r) => (
+          {Array.from(new Set(['room1', 'room2', ...(room ? [room] : [])])).map((r) => (
             <Seg key={r} label={roomLabel(r)} on={roomId === r} onPress={() => setRoomId(r)} />
           ))}
           {guestName && <Text style={st.muted}>Guest: {guestName}</Text>}

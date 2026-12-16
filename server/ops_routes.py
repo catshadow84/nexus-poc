@@ -11,7 +11,7 @@ from .auth import Principal, has_role, require_role
 from .booking_service import CHECKED_IN
 from .db import get_session
 from .models import Booking, Issue, RoomStatus, StaffUser
-from .ops import CLEAN_STATES, ISSUE_STATES, known_rooms, set_room_state
+from .ops import CLEAN_STATES, ISSUE_STATES, known_rooms, room_order, set_room_state
 from .timeutil import utcnow
 
 router = APIRouter()
@@ -77,7 +77,7 @@ async def room_rows(session: AsyncSession) -> list[dict]:
         ).all()
     )
     rows = []
-    for room_id in sorted(rooms):
+    for room_id in sorted(rooms, key=room_order):
         status = statuses.get(room_id)
         rows.append(
             {

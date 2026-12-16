@@ -10,6 +10,7 @@ import { Banner, Button, Chip, Header, Screen, layout, roomLabel } from '@/compo
 type Item = { title: string; text: string; href: string };
 
 const FRONT: Item = { title: 'Front desk', text: 'Arrivals, departures, check-in and check-out', href: '/staff' };
+const GRID: Item = { title: 'Room grid', text: 'All 40 rooms by floor: who is in, cleaning, issues', href: '/room-grid' };
 const ROOMS: Item = { title: 'Housekeeping', text: 'Which rooms are dirty, being cleaned or ready', href: '/housekeeping' };
 const ISSUES: Item = { title: 'Maintenance issues', text: 'Report and track problems in rooms', href: '/maintenance' };
 const CONTROLS: Item = { title: 'Room controls', text: 'Lights, air conditioning, music and the door', href: '/?controls=1' };
@@ -17,10 +18,10 @@ const ENERGY: Item = { title: 'Energy savings', text: 'What eco mode at check-ou
 const TEAM: Item = { title: 'Team', text: 'Staff accounts and roles', href: '/team' };
 
 const MENU: Record<StaffRole, Item[]> = {
-  front_desk: [FRONT, ROOMS, ISSUES, CONTROLS],
+  front_desk: [FRONT, GRID, ROOMS, ISSUES, CONTROLS],
   housekeeping: [ROOMS, ISSUES],
   maintenance: [ISSUES, CONTROLS],
-  manager: [FRONT, ROOMS, ISSUES, CONTROLS, ENERGY, TEAM],
+  manager: [FRONT, GRID, ROOMS, ISSUES, CONTROLS, ENERGY, TEAM],
 };
 
 /** What GET /staff/today returns (server/dashboard.py). */
@@ -149,6 +150,7 @@ function Dashboard({ t, onRefresh }: { t: Today; onRefresh: () => void }) {
           label="Tonight"
           value={`${t.tonight.occupancy_pct}%`}
           note={`${t.tonight.rooms_booked} of ${t.rooms_total} rooms booked`}
+          href="/room-grid"
         />
       </View>
 

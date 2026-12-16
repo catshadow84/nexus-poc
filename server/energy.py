@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .models import Booking
-from .ops import known_rooms
+from .ops import known_rooms, room_order
 from .state import all_stores
 from .timeutil import utcnow
 
@@ -91,7 +91,7 @@ async def energy_report(session: AsyncSession, now: datetime | None = None) -> d
 
     saved_kw = max(cfg.occupied_kw - cfg.eco_kw, 0.0)
     rooms = []
-    for room_id in sorted(await known_rooms(session)):
+    for room_id in sorted(await known_rooms(session), key=room_order):
         stretches = vacant_hours(per_room.get(room_id, []), now, cfg.cap_hours)
         hours = sum(stretches)
         kwh = hours * saved_kw
