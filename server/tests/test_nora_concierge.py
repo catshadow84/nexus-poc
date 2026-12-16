@@ -2,7 +2,7 @@
 
 import pytest
 
-from server import hotel, nora_concierge, nora_llm
+from server import hotel, nora_concierge, nora_llm, places
 from server.booking_service import check_in
 from server.tests.test_nora_llm import FakeClaude, text, tool
 from server.tests.test_rooms_catalog import ARRIVAL, DEPARTURE, catalog  # noqa: F401 (fixture)
@@ -60,7 +60,7 @@ async def test_the_concierge_has_no_room_tools(client, claude, catalog, publishe
     out = await chat(client, "turn on the light in room 101")
     assert out["actions"] == []
     offered = {t["name"] for t in claude.payloads[0]["tools"]}
-    assert offered == {"find_rooms"}
+    assert offered == {"find_rooms", "find_places"}
     second_call = claude.payloads[1]["messages"][-1]["content"][0]
     assert second_call["is_error"] and "unknown tool" in second_call["content"]
     assert published[before:] == []  # nothing reached a room
@@ -158,3 +158,68 @@ async def test_checked_in_guests_still_get_the_room_nora(
     out = await chat(client, "light on", headers=headers)
     assert out.get("mode") != "concierge"
     assert [a["tool"] for a in out["actions"]] == ["set_light"]
+
+
+# ---------- places (Google faked) ----------
+
+PLACE = {
+    "name": "Test Fish House",
+    "type": "Seafood restaurant",
+    "address": "1 Test Street, Beirut",
+    "rating": 4.6,
+    "ratings": 812,
+    "open_now": True,
+    "phone": "+961 1 000 000",
+    "maps_url": "https://maps.google.com/?cid=1",
+    "distance_km": 1.2,
+}
+
+
+@pytest.fixture
+def google(monkeypatch):
+    calls = []
+
+    async def fake_search(query, open_now=False):
+        calls.append((query, open_now))
+        return [PLACE]
+
+    monkeypatch.setenv("GOOGLE_PLACES_API_KEY", "test-key")
+    monkeypatch.setattr(places, "search", fake_search)
+    return calls
+
+
+async def test_nora_recommends_places_as_cards(client, claude, catalog, google):
+    claude.queue = [
+        tool("find_places", {"query": "seafood restaurant", "open_now": True}),
+        text("Test Fish House is 1.2 km away and open now."),
+    ]
+    out = await chat(client, "a good seafood place open now?")
+    assert google == [("seafood restaurant", True)]
+    [action] = out["actions"]
+    assert action["tool"] == "place_options"
+    assert action["result"]["places"] == [PLACE]
+    assert action["result"]["source"] == "Google Maps"
+
+
+async def test_without_a_key_nora_says_places_are_not_available(client, claude, catalog, monkeypatch):
+    monkeypatch.delenv("GOOGLE_PLACES_API_KEY", raising=False)
+    claude.queue = [tool("find_places", {"query": "museum"}), text("That's coming soon.")]
+    out = await chat(client, "any museums?")
+    assert out["actions"] == []
+    result = claude.payloads[1]["messages"][-1]["content"][0]
+    assert result["is_error"] and "not available yet" in result["content"]
+
+
+async def test_place_searches_per_message_are_capped(client, claude, catalog, google):
+    claude.queue = [
+        tool("find_places", {"query": f"cafe {i}"}, call_id=f"p{i}") for i in range(3)
+    ] + [text("Here you go.")]
+    out = await chat(client, "cafes, bars, everything")
+    assert len(google) == nora_concierge.MAX_PLACE_SEARCHES
+    assert len(out["actions"]) == nora_concierge.MAX_PLACE_SEARCHES
+
+
+async def test_the_prompt_forbids_places_from_memory(claude, catalog):
+    prompt = nora_concierge.system_prompt()
+    assert "only places it returned" in prompt
+    assert "Never name, describe or rate places from your own memory" in prompt
