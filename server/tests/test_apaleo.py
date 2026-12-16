@@ -62,7 +62,25 @@ def test_simplify_offer():
         "guarantee": "CreditCard",
         "available_units": 49,
         "bookable": True,
+        "cancellation": None,
+        "cancellation_fee_from": None,
     }
+
+
+def test_simplify_offer_keeps_the_cancellation_rule():
+    fee = {
+        "code": "FLE",
+        "name": "Flexible",
+        "description": "Free cancellation until 36 hours before arrival.",
+        "dueDateTime": "2027-01-14T05:00:00+01:00",
+        "fee": {"amount": 505.0, "currency": "EUR"},
+    }
+    out = simplify_offer({**OFFER, "cancellationFee": fee})
+    assert out["cancellation"] == "Free cancellation until 36 hours before arrival."
+    assert out["cancellation_fee_from"] == "2027-01-14T05:00:00+01:00"
+    # no description: fall back to the policy's name
+    out = simplify_offer({**OFFER, "cancellationFee": {"name": "Non refundable"}})
+    assert out["cancellation"] == "Non refundable"
 
 
 def test_prepayment_offers_are_not_bookable():

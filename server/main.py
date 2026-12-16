@@ -1,6 +1,6 @@
 import math
 from .nora import handle_message
-from . import nora_concierge
+from . import hotel, nora_concierge
 from .rooms import (
     RoomNotBookable, assign_room, check_picked_room, has_catalog, pick_room_of_type,
     room_catalog, room_types,
@@ -102,6 +102,16 @@ app.include_router(energy_router)
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/hotel")
+def hotel_profile():
+    """The hotel's public facts for the app (name, times, policies). Fields the hotel has
+    not filled in yet are left out, never guessed."""
+    p = hotel.profile()
+    facts = {k: v for k, v in (p.get("facts") or {}).items() if v}
+    out = {k: v for k, v in p.items() if v is not None and not k.startswith("_") and k != "facts"}
+    return {**out, "facts": facts}
 
 
 @app.get("/rooms/{room_id}/state")

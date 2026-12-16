@@ -75,6 +75,17 @@ export type Offer = {
   guarantee: string | null;
   available_units: number | null;
   bookable: boolean;
+  cancellation?: string | null; // the rate's rule, in Apaleo's words
+  cancellation_fee_from?: string | null; // when the fee starts, e.g. 2027-01-14T05:00:00+01:00
+};
+
+/** What GET /hotel returns: the hotel's public facts (unknown fields are left out). */
+export type Hotel = {
+  name: string;
+  city?: string;
+  check_in_from?: string;
+  check_out_by?: string;
+  facts: Record<string, string>;
 };
 
 export type CatalogRoom = {

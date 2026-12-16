@@ -167,23 +167,17 @@ export default function SearchScreen() {
     setItem(SAVED_KEY, JSON.stringify(next));
   }
 
-  // Until the room-type page exists (step 3.8), a card goes straight to Reserve
-  // with its cheapest bookable rate. The hotel picks the room when it books.
+  // A card opens the room type's page: photos, rates and Reserve.
   function openType(t: RoomType) {
-    const offer = t.offers.find((o) => o.bookable);
-    if (!searched || !offer) return;
+    if (!searched) return;
     router.push({
-      pathname: '/reserve',
+      pathname: '/room',
       params: {
+        room_type: t.room_type,
         arrival: searched.start,
         departure: searched.end,
         nights: String(searched.nights),
         adults: String(searched.adults),
-        rate_plan_id: offer.rate_plan_id,
-        room_type: t.room_type,
-        rate_plan: offer.rate_plan ?? 'Standard rate',
-        total: String(offer.total_amount),
-        currency: offer.currency,
       },
     });
   }
@@ -379,7 +373,6 @@ function TypeCard({
             <Pressable
               key={i}
               onPress={onOpen}
-              disabled={!offer}
               accessibilityRole="button"
               accessibilityLabel={`${t.room_type}, photo ${i + 1} of ${photos.length}`}
             >
@@ -415,7 +408,6 @@ function TypeCard({
 
       <Pressable
         onPress={onOpen}
-        disabled={!offer}
         accessibilityRole="button"
         accessibilityLabel={`${t.room_type}, ${money(total, t.currency)} total`}
       >
