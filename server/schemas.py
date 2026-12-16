@@ -164,6 +164,37 @@ class CatalogOut(BaseModel):
     options: CatalogOptions
 
 
+TypeSort = Literal["price_asc", "price_desc", "size_desc"]
+
+
+class RoomTypeOut(BaseModel):
+    room_type: str
+    rooms_left: int
+    beds: str
+    max_guests: int
+    size_min: int
+    size_max: int
+    views: list[str]
+    amenities: list[str]  # in every room of the type
+    some_rooms_have: list[str]
+    photo_key: Optional[str] = None
+    price: float  # the cheapest bookable Apaleo offer, for the whole stay
+    currency: str
+    offers: list[OfferOut]
+
+
+class RoomTypeOptions(BaseModel):
+    views: list[str]
+    amenities: list[str]
+
+
+class RoomTypesOut(BaseModel):
+    types: list[RoomTypeOut]
+    total: int
+    available: int  # free types before filters
+    options: RoomTypeOptions
+
+
 class ApaleoBookingCreate(BaseModel):
     guest_id: str
     room_id: Optional[str] = None  # a room from /rooms/catalog; empty = the server picks
