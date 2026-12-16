@@ -128,6 +128,8 @@ class OfferOut(BaseModel):
     guarantee: Optional[str] = None
     available_units: Optional[int] = None
     bookable: bool
+    cancellation: Optional[str] = None  # the rate's rule, in Apaleo's words
+    cancellation_fee_from: Optional[str] = None  # ISO time the fee starts, hotel offset
 
 
 CatalogSort = Literal["price_asc", "price_desc", "size_desc", "floor_asc", "number_asc"]

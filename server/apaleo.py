@@ -40,6 +40,9 @@ def simplify_offer(offer: dict) -> dict:
     """Pick out the fields the app needs from an Apaleo offer."""
     total = offer.get("totalGrossAmount", {})
     guarantee = offer.get("minGuaranteeType")
+    # The rate's own cancellation rule from Apaleo, e.g. "Free cancellation until 36 hours
+    # before arrival", and when the fee starts to apply (with the hotel's UTC offset).
+    cancel = offer.get("cancellationFee") or {}
     return {
         "rate_plan_id": offer["ratePlan"]["id"],
         "room_type": offer.get("unitGroup", {}).get("name"),
@@ -49,6 +52,8 @@ def simplify_offer(offer: dict) -> dict:
         "guarantee": guarantee,
         "available_units": offer.get("availableUnits"),
         "bookable": guarantee != "Prepayment",
+        "cancellation": cancel.get("description") or cancel.get("name"),
+        "cancellation_fee_from": cancel.get("dueDateTime"),
     }
 
 
