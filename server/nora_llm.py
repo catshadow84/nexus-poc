@@ -9,6 +9,7 @@ How it stays safe:
 - The API key is read from the environment and is never logged or sent to the app.
 """
 
+import json
 import logging
 import os
 import re
@@ -17,6 +18,7 @@ from collections import defaultdict, deque
 
 import httpx
 
+from . import hotel
 from .nora_tools import MENU, TOOLS
 from .state import get_store
 
@@ -181,7 +183,7 @@ def system_prompt(guest_name, room_id, booking, currency, checkout_text) -> str:
     bose = _reported(room_id, "bose")
     menu = ", ".join(f"{k} {v / 100:.2f}" for k, v in MENU.items())
     first = guest_name.split()[0] if guest_name else "unknown"
-    return f"""You are NORA, the AI concierge of a NEXUS hotel room. You are warm, brief and practical.
+    return f"""You are NORA, the AI concierge of a room at {hotel.profile().get('name')}. You are warm, brief and practical.
 
 Guest first name: {first}. Room: {room_id}. {checkout_text}
 Room service menu (prices in {currency}): {menu}.
@@ -195,11 +197,15 @@ Rules:
 - If the guest says they are going out or leaving the room, use eco mode.
 - Check-out: first ask the guest to reply "yes, check me out". Only call check_out after they said so in their latest message.
 - You cannot open the door. Tell the guest to tap Unlock on the Door card of the room screen, or type their door code on the keypad.
-- Late or early check-out, extra towels, complaints and anything you have no tool for: say so briefly and suggest the front desk.
+- Questions about the hotel (parking, breakfast, late check-out, airport transfer ...): answer from the hotel facts below. If a fact is marked not known or is missing, say you don't have that information and suggest {hotel.contact_line()}. Never guess hotel facts.
+- Requests you have no tool for (arranging a late check-out, extra towels, complaints): say so briefly and suggest the front desk.
 - Never invent bookings, prices, orders or menu items.
 - The get_bill tool is the complete and correct bill. It includes orders from earlier conversations and other screens that you may not remember. Report it as it is. Never suggest it is wrong or send the guest to the front desk about it.
 - Place an order as soon as the guest asks, even if they ordered the same thing before. Do not ask whether it was a mistake.
 - Answer the guest's latest message. After using a tool, always finish with a short sentence saying what you did or found. Do not bring up earlier messages unless the guest does.
+
+Hotel facts:
+{json.dumps(hotel.public_info(), ensure_ascii=False, indent=1)}
 """
 
 
@@ -318,12 +324,29 @@ def _trim_results(messages: list[dict]) -> list[dict]:
     return kept
 
 
-async def respond(session, message: str, *, history_key: str, ctx: dict, system: str) -> dict | None:
+async def respond(
+    session,
+    message: str,
+    *,
+    history_key: str,
+    ctx: dict,
+    system: str,
+    tools: list[dict] | None = None,
+    run_tool=None,
+    action_names: dict[str, str] | None = None,
+    check_budget: bool = True,
+) -> dict | None:
     """Ask Claude. Returns {"reply", "actions"}, or None if the rule-based NORA should answer.
 
     None is only returned when nothing has happened yet, so no action is ever done twice.
+    tools, run_tool and action_names default to the in-stay set; the concierge passes
+    its own, so it can never reach the room tools. With check_budget=False the caller
+    has already applied its own limits.
     """
-    if not within_budget(history_key):
+    tools = TOOL_SCHEMAS if tools is None else tools
+    run_tool = run_tool or _run_tool
+    action_names = ACTION_NAME if action_names is None else action_names
+    if check_budget and not within_budget(history_key):
         log.info("NORA hourly limit reached for %s", history_key)
         return None
 
@@ -340,7 +363,7 @@ async def respond(session, message: str, *, history_key: str, ctx: dict, system:
                 "model": model_name(),
                 "max_tokens": 500,
                 "system": system,
-                "tools": TOOL_SCHEMAS,
+                "tools": tools,
                 "messages": earlier + turn + (extra or []),
             }
         )
@@ -369,9 +392,9 @@ async def respond(session, message: str, *, history_key: str, ctx: dict, system:
         turn.append({"role": "assistant", "content": blocks})
         results = []
         for call in calls:
-            result = await _run_tool(session, call.get("name", ""), call.get("input") or {}, ctx)
-            if result.get("ok") and call.get("name") in ACTION_NAME:
-                actions.append({"tool": ACTION_NAME[call["name"]], "result": result.get("result")})
+            result = await run_tool(session, call.get("name", ""), call.get("input") or {}, ctx)
+            if result.get("ok") and call.get("name") in action_names:
+                actions.append({"tool": action_names[call["name"]], "result": result.get("result")})
             if result.get("ok") and call.get("name") == "get_bill":
                 last_bill = result.get("bill")
             results.append(

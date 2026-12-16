@@ -1,0 +1,38 @@
+{
+  "_note": "The hotel's own facts, for NORA and the app. null means not known yet: NORA then says she does not know instead of guessing. One file per hotel; HOTEL_PROFILE in .env picks another file. DRAFT: the policies below were written for the demo and must be confirmed by the hotel before opening.",
+  "name": "NEXUS Beirut",
+  "city": "Beirut",
+  "country": "Lebanon",
+  "address": null,
+  "location": {
+    "lat": 33.8938,
+    "lng": 35.5018,
+    "approximate": true
+  },
+  "timezone": "Asia/Beirut",
+  "check_in_from": "15:00",
+  "check_out_by": "12:00",
+  "phone": null,
+  "email": null,
+  "languages": [
+    "Arabic",
+    "English",
+    "French"
+  ],
+  "facts": {
+    "wifi": "Free Wi-Fi in every room.",
+    "keyless_entry": "Guests open their room with the NEXUS app; no key card needed.",
+    "smart_rooms": "Lights, air conditioning, curtains and music can be controlled from the app or by asking NORA during the stay.",
+    "parking": "Valet parking at the entrance, free for hotel guests, subject to availability.",
+    "breakfast": "Buffet breakfast from 07:00 to 10:30 in the lobby restaurant. It is not included in the room prices shown; guests can add it at the hotel.",
+    "pets": "Pets are not allowed. Assistance animals are welcome.",
+    "smoking": "All rooms and indoor areas are non-smoking. Smoking is allowed on room balconies and the outdoor terrace.",
+    "airport_transfer": "A private transfer from Beirut-Rafic Hariri International Airport (about 20 minutes by car) can be arranged on request, at least 24 hours before arrival.",
+    "accessibility": "Step-free entrance and lifts to every floor. Guests who need an accessible room should contact the hotel before arrival.",
+    "early_check_in": "From 12:00 at no charge if the room is ready; it cannot be guaranteed.",
+    "late_check_out": "Until 14:00 on request, if the room is not needed; later departures may be charged.",
+    "cancellation": "Depends on the rate: shown on each rate before booking.",
+    "children": "Children are welcome. Baby cots are free on request.",
+    "luggage": "Free luggage storage before check-in and after check-out."
+  }
+}

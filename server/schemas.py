@@ -112,8 +112,8 @@ class BookingCreatedOut(BookingOut):
     guest_token: str
 
 class ChatIn(BaseModel):
-    session_id: str
-    message: str
+    session_id: str = Field(min_length=1, max_length=64)
+    message: str = Field(min_length=1, max_length=1000)
     booking_id: str | None = None
     room_id: str = "room1"
 
