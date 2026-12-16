@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Image,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -49,11 +50,25 @@ type RoomOptions = {
   types: RoomCard[];
 };
 
+/** One place NORA found on Google Maps (see simplify in server/places.py). */
+type Place = {
+  name: string | null;
+  type: string | null;
+  address: string | null;
+  rating: number | null;
+  ratings: number | null;
+  open_now: boolean | null;
+  phone: string | null;
+  maps_url: string | null;
+  distance_km: number | null;
+};
+
 // Before or without a stay: finding a room and questions about the hotel.
 const BEFORE_STAY = [
   'A room for two this weekend',
   'Sea view, 3 nights next month',
   'Is breakfast included?',
+  'Seafood near the hotel',
   'Airport transfer?',
   'Can I park at the hotel?',
 ];
@@ -81,7 +96,7 @@ const ACTION_LABEL: Record<string, string> = {
 function actionLines(actions?: Action[]): string[] {
   const seen = new Set<string>();
   for (const a of actions ?? []) {
-    if (a.tool === 'room_options') continue; // shown as cards
+    if (a.tool === 'room_options' || a.tool === 'place_options') continue; // shown as cards
     seen.add(ACTION_LABEL[a.tool] ?? a.tool);
   }
   return [...seen];
@@ -91,6 +106,12 @@ function roomOptions(actions?: Action[]): RoomOptions[] {
   return (actions ?? [])
     .filter((a) => a.tool === 'room_options' && a.result?.types?.length)
     .map((a) => a.result as RoomOptions);
+}
+
+function placeLists(actions?: Action[]): Place[][] {
+  return (actions ?? [])
+    .filter((a) => a.tool === 'place_options' && a.result?.places?.length)
+    .map((a) => a.result.places as Place[]);
 }
 
 const HELLO_BEFORE =
@@ -226,6 +247,7 @@ export default function NoraScreen() {
         {messages.map((m, i) => {
           const lines = actionLines(m.actions);
           const options = roomOptions(m.actions);
+          const placeSets = placeLists(m.actions);
           return (
             <View key={i}>
               <View style={[styles.bubble, m.role === 'user' ? styles.userBubble : styles.noraBubble]}>
@@ -243,6 +265,9 @@ export default function NoraScreen() {
               </View>
               {options.map((o, j) => (
                 <RoomCards key={j} options={o} />
+              ))}
+              {placeSets.map((p, j) => (
+                <PlaceCards key={`p${j}`} places={p} />
               ))}
             </View>
           );
@@ -369,6 +394,76 @@ function RoomCards({ options: o }: { options: RoomOptions }) {
   );
 }
 
+/** Places from Google Maps, with Directions and Call. Google requires the "Google Maps" credit. */
+function PlaceCards({ places }: { places: Place[] }) {
+  return (
+    <View style={{ marginBottom: 12 }}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 12, paddingRight: 20 }}
+        style={{ marginHorizontal: -20, paddingLeft: 20 }}
+      >
+        {places.map((p, i) => (
+          <View key={`${p.name}-${i}`} style={[styles.card, styles.placeCard]}>
+            <Text style={styles.cardTitle} numberOfLines={1}>
+              {p.name ?? 'Place'}
+            </Text>
+            <Text style={styles.cardMeta} numberOfLines={1}>
+              {[p.type, p.distance_km != null ? `${p.distance_km} km away` : null]
+                .filter(Boolean)
+                .join(' · ')}
+            </Text>
+            <View style={styles.placeFacts}>
+              {p.rating != null && (
+                <Text style={styles.placeRating}>
+                  ★ {p.rating.toFixed(1)}
+                  {p.ratings ? <Text style={styles.cardMeta}> ({p.ratings})</Text> : null}
+                </Text>
+              )}
+              {p.open_now != null && (
+                <Text style={[styles.placeOpen, !p.open_now && { color: light.danger }]}>
+                  {p.open_now ? 'Open now' : 'Closed now'}
+                </Text>
+              )}
+            </View>
+            {p.address ? (
+              <Text style={styles.cardMeta} numberOfLines={2}>
+                {p.address}
+              </Text>
+            ) : null}
+            <View style={styles.placeBtns}>
+              {p.maps_url ? (
+                <Pressable
+                  onPress={() => Linking.openURL(p.maps_url!)}
+                  accessibilityRole="link"
+                  accessibilityLabel={`Directions to ${p.name}`}
+                  style={[styles.cardBtn, { flex: 1, marginTop: 0 }]}
+                >
+                  <Text style={styles.cardBtnText}>Directions</Text>
+                </Pressable>
+              ) : null}
+              {p.phone ? (
+                <Pressable
+                  onPress={() => Linking.openURL(`tel:${p.phone!.replace(/[^+\d]/g, '')}`)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Call ${p.name}`}
+                  style={[styles.callBtn, { flex: 1 }]}
+                >
+                  <Text style={styles.callText}>Call</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+        ))}
+      </ScrollView>
+      <Text style={styles.attribution} numberOfLines={1}>
+        Google Maps
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#FFFFFF' },
   header: {
@@ -447,6 +542,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   cardBtnText: { color: '#FFFFFF', fontSize: 14, fontFamily: font.semibold },
+  placeCard: { padding: 14, gap: 4 },
+  placeFacts: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
+  placeRating: { color: light.ink, fontSize: 14, fontFamily: font.semibold },
+  placeOpen: { color: light.accent, fontSize: 13, fontFamily: font.semibold },
+  placeBtns: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  callBtn: {
+    height: 38,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: light.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  callText: { color: light.ink, fontSize: 14, fontFamily: font.semibold },
+  // Google's rule: plain "Google Maps", #5E5E5E, 12-16 sp, weight 400, one line, not translated.
+  attribution: { color: '#5E5E5E', fontSize: 12, fontWeight: '400', marginTop: 6 },
   chipsRow: { flexGrow: 0, paddingVertical: 8 },
   chip: {
     borderWidth: 1,
