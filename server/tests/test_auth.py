@@ -142,12 +142,17 @@ async def test_tokens_are_stored_hashed(session, make_booking):
     assert row.token_hash != token
 
 
-async def test_nora_needs_a_token_and_a_checked_in_booking(client, session, make_booking):
+async def test_nora_in_stay_needs_a_token_and_a_checked_in_booking(client, session, make_booking):
     booking = await make_booking()
     headers = await guest_headers(session, booking)
-    body = {"session_id": "s1", "message": "hello", "booking_id": booking.id}
-    assert (await client.post("/nora/chat", json=body)).status_code == 401
-    assert (await client.post("/nora/chat", json=body, headers=headers)).status_code == 403
+    body = {"session_id": "s1", "message": "turn the light on", "booking_id": booking.id}
+    # someone else's booking, without its token: refused
+    assert (await client.post("/nora/chat", json=body)).status_code == 403
+    # their own booking, not checked in yet: the concierge answers, not the room NORA
+    response = await client.post("/nora/chat", json=body, headers=headers)
+    assert response.status_code == 200
+    assert response.json()["mode"] == "concierge"
+    assert response.json()["actions"] == []
 
 
 async def test_anonymous_callers_cannot_overwrite_an_existing_guest(client, session, make_booking):

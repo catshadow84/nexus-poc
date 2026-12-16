@@ -4,7 +4,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from server import booking_service, devices, nora_llm, state, ttlock
+from server import booking_service, devices, nora_concierge, nora_llm, state, ttlock
 from server.booking_service import RESERVED
 from server.db import Base
 from server.models import Booking, Guest
@@ -57,14 +57,18 @@ def no_real_claude(monkeypatch):
     monkeypatch.delenv("NORA_MODE", raising=False)
     monkeypatch.delenv("NORA_MODEL", raising=False)
     monkeypatch.delenv("NORA_MAX_PER_HOUR", raising=False)
+    monkeypatch.delenv("NORA_GUEST_MAX_PER_HOUR", raising=False)
+    monkeypatch.delenv("NORA_GUEST_MAX_TOTAL_PER_HOUR", raising=False)
 
     async def refuse(payload):
         raise AssertionError("a test tried to call the real Anthropic API")
 
     monkeypatch.setattr(nora_llm, "post_messages", refuse)
     nora_llm.reset_memory()
+    nora_concierge.reset_memory()
     yield
     nora_llm.reset_memory()
+    nora_concierge.reset_memory()
 
 
 @pytest.fixture

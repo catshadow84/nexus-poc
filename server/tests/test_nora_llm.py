@@ -282,3 +282,14 @@ async def test_the_model_is_told_the_bill_is_complete(session, make_booking, cla
     assert "complete and correct bill" in claude.payloads[0]["system"]
     assert "Place an order as soon as" in claude.payloads[0]["system"]
     assert "complete, correct bill" in claude.payloads[1]["messages"][-1]["content"][0]["content"]
+
+
+async def test_the_in_stay_nora_knows_the_hotel_facts(session, make_booking, claude):
+    from server import hotel
+
+    booking = await stay(session, make_booking)
+    claude.queue = [text("Valet parking is free.")]
+    await say(session, booking, "is there parking?")
+    system = claude.payloads[0]["system"]
+    assert hotel.profile()["facts"]["parking"] in system
+    assert "Never guess hotel facts" in system

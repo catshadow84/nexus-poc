@@ -1,5 +1,6 @@
 import math
 from .nora import handle_message
+from . import nora_concierge
 from .rooms import (
     RoomNotBookable, assign_room, check_picked_room, has_catalog, pick_room_of_type,
     room_catalog, room_types,
@@ -855,17 +856,32 @@ def list_rooms(_: Principal = Depends(require_role("front_desk", "housekeeping",
 @app.post("/nora/chat")
 async def nora_chat(
     payload: ChatIn,
-    principal: Principal = Depends(get_principal),
+    request: Request,
+    principal: Principal | None = Depends(optional_principal),
     session: AsyncSession = Depends(get_session),
 ):
+    """NORA. Front desk and checked-in guests get the in-stay NORA (room, orders,
+    bill); everyone else, signed in or not, gets the concierge (rooms and hotel facts)."""
     booking_id = payload.booking_id
-    if not has_role(principal, "front_desk"):
-        if booking_id not in (None, principal.booking_id):
+    if principal is None or not has_role(principal, "front_desk"):
+        own = principal.booking_id if principal else None
+        if booking_id not in (None, own):
             raise HTTPException(403, "Not your booking")
-        booking_id = principal.booking_id
-        booking = await get_booking(session, booking_id)
+        booking = await get_booking(session, own) if own else None
         if not booking or booking.status != CHECKED_IN:
-            raise HTTPException(403, "Check in first")
+            caller = (
+                f"guest:{principal.guest_id}"
+                if principal and principal.guest_id
+                else f"ip:{request.client.host if request.client else 'unknown'}"
+            )
+            return await nora_concierge.handle_message(
+                session,
+                payload.message,
+                caller=caller,
+                session_id=payload.session_id,
+                offers=_offers_for,
+            )
+        booking_id = own
     return await handle_message(
         session,
         payload.session_id,
