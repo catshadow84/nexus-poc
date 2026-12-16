@@ -87,3 +87,38 @@ export type CatalogRoom = {
   currency: string;
   offers: Offer[]; // cheapest bookable first
 };
+
+// ---------- what /rooms/types returns ----------
+
+/** One bookable room type for a stay. The hotel picks the room at booking. */
+export type RoomType = {
+  room_type: string;
+  rooms_left: number;
+  beds: string;
+  max_guests: number;
+  size_min: number;
+  size_max: number;
+  views: string[];
+  amenities: string[]; // in every room of this type
+  some_rooms_have: string[];
+  photo_key: string | null;
+  price: number; // cheapest bookable rate, whole stay
+  currency: string;
+  offers: Offer[]; // cheapest bookable first
+};
+
+/** "22 m²" or "22–26 m²". */
+export function sizeRange(min: number, max: number): string {
+  return min === max ? `${min} m²` : `${min}–${max} m²`;
+}
+
+/** "Sea view", "Sea or city view", "Sea, city or garden view". */
+export function viewsLabel(views: string[]): string {
+  if (views.length <= 1) return viewLabel(views[0] ?? '');
+  const names = views.map((v) => v.charAt(0).toUpperCase() + v.slice(1).toLowerCase());
+  const list = names
+    .map((n, i) => (i === 0 ? n : n.toLowerCase()))
+    .slice(0, -1)
+    .join(', ');
+  return `${list} or ${names[names.length - 1].toLowerCase()} view`;
+}
