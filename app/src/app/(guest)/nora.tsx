@@ -63,7 +63,14 @@ export default function NoraScreen() {
   const scrollRef = useRef<ScrollView>(null);
 
   useEffect(() => {
-    api<{ id?: string; guest_id?: string } | null>(`/bookings/active?room_id=${roomId}`)
+    // Opened from a room: whoever is in it. From the tab: the guest's own trip, if any
+    // (the server answers for that booking whatever room_id the app sends).
+    const lookup = params.room_id
+      ? api<{ id?: string; guest_id?: string } | null>(`/bookings/active?room_id=${roomId}`)
+      : getTrip().then((trip) =>
+          trip ? api<{ id?: string; guest_id?: string }>(`/bookings/${trip.bookingId}`) : null,
+        );
+    lookup
       .then(async (b) => {
         if (b && b.id && b.guest_id) {
           setBookingId(b.id);
