@@ -10,6 +10,7 @@ import { Banner, Button, Chip, Header, Screen, layout, roomLabel } from '@/compo
 type Item = { title: string; text: string; href: string };
 
 const FRONT: Item = { title: 'Front desk', text: 'Arrivals, departures, check-in and check-out', href: '/staff' };
+const BOOKINGS: Item = { title: 'Reservations', text: 'Search every booking: upcoming, in house, past', href: '/reservations' };
 const GRID: Item = { title: 'Room grid', text: 'All 40 rooms by floor: who is in, cleaning, issues', href: '/room-grid' };
 const ROOMS: Item = { title: 'Housekeeping', text: 'Which rooms are dirty, being cleaned or ready', href: '/housekeeping' };
 const ISSUES: Item = { title: 'Maintenance issues', text: 'Report and track problems in rooms', href: '/maintenance' };
@@ -18,10 +19,10 @@ const ENERGY: Item = { title: 'Energy savings', text: 'What eco mode at check-ou
 const TEAM: Item = { title: 'Team', text: 'Staff accounts and roles', href: '/team' };
 
 const MENU: Record<StaffRole, Item[]> = {
-  front_desk: [FRONT, GRID, ROOMS, ISSUES, CONTROLS],
+  front_desk: [FRONT, BOOKINGS, GRID, ROOMS, ISSUES, CONTROLS],
   housekeeping: [ROOMS, ISSUES],
   maintenance: [ISSUES, CONTROLS],
-  manager: [FRONT, GRID, ROOMS, ISSUES, CONTROLS, ENERGY, TEAM],
+  manager: [FRONT, BOOKINGS, GRID, ROOMS, ISSUES, CONTROLS, ENERGY, TEAM],
 };
 
 /** What GET /staff/today returns (server/dashboard.py). */
@@ -257,7 +258,13 @@ function People({ title, empty, rows, more }: { title: string; empty: string; ro
       {rows.map((r) => {
         const s = STATUS[r.status] ?? { label: r.status, tone: 'neutral' as const };
         return (
-          <View key={r.booking_id} style={styles.person}>
+          <Pressable
+            key={r.booking_id}
+            style={styles.person}
+            onPress={() => router.push({ pathname: '/reservation', params: { id: r.booking_id } })}
+            accessibilityRole="button"
+            accessibilityLabel={`${r.guest_name}, ${roomLabel(r.room_id)}, ${s.label}`}
+          >
             <View style={{ flex: 1 }}>
               <Text style={styles.personName} numberOfLines={1}>
                 {r.guest_name}
@@ -265,7 +272,7 @@ function People({ title, empty, rows, more }: { title: string; empty: string; ro
               <Text style={styles.statNote}>{roomLabel(r.room_id)}</Text>
             </View>
             <Chip label={s.label} tone={s.tone} />
-          </View>
+          </Pressable>
         );
       })}
       {(more > 0 || rows.length > 0) && (

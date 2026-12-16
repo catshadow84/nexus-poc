@@ -1,6 +1,6 @@
 import math
 from .nora import handle_message
-from . import dashboard, hotel, nora_concierge
+from . import bookings_list, dashboard, hotel, nora_concierge
 from .rooms import (
     RoomNotBookable, assign_room, check_picked_room, has_catalog, pick_room_of_type,
     room_catalog, room_types,
@@ -25,7 +25,7 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from .mqtt_bus import bus
@@ -789,6 +789,33 @@ async def staff_rooms(
     """The room grid: every catalog room by floor, with who is in it today, its
     cleaning state and open issues. day defaults to the hotel's own date."""
     return await dashboard.room_grid(session, day or hotel.local_now().date())
+
+
+@app.get("/staff/bookings")
+async def staff_bookings(
+    view: bookings_list.View = "upcoming",
+    q: str = Query("", max_length=80),
+    offset: int = Query(0, ge=0),
+    _: Principal = Depends(require_role("front_desk")),
+    session: AsyncSession = Depends(get_session),
+):
+    """The bookings list: upcoming, in_house, past, canceled or all, with an
+    optional search by name, email or reservation id. 50 per page."""
+    return await bookings_list.list_bookings(
+        session, hotel.local_now().date(), view=view, q=q, offset=offset
+    )
+
+
+@app.get("/staff/bookings/{booking_id}")
+async def staff_booking(
+    booking_id: str,
+    _: Principal = Depends(require_role("front_desk")),
+    session: AsyncSession = Depends(get_session),
+):
+    page = await bookings_list.booking_page(session, booking_id)
+    if page is None:
+        raise HTTPException(404, "booking not found")
+    return page
 
 
 @app.get("/staff/search")

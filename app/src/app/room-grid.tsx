@@ -252,7 +252,12 @@ function RoomSheet({ c, onClose }: { c: Cell | null; onClose: () => void }) {
             )}
 
             <View style={{ gap: 8, marginTop: 16 }}>
-              {c.guest && <Button label="Open at the front desk" onPress={() => go('/staff')} />}
+              {c.guest && (
+                <Button
+                  label="Open the reservation"
+                  onPress={() => go({ pathname: '/reservation', params: { id: c.guest!.booking_id } })}
+                />
+              )}
               <Button
                 kind="ghost"
                 label="Room controls"
