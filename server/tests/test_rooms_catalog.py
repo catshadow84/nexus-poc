@@ -16,11 +16,24 @@ def test_catalog_has_40_unique_rooms():
     assert Counter(r["floor"] for r in rooms) == {1: 10, 2: 10, 3: 10, 4: 10}
 
 
-def test_device_rooms_keep_their_old_ids():
-    by_number = {r["number"]: r for r in build_catalog()}
+def test_every_room_is_smart_and_101_102_keep_their_old_ids():
+    rooms = build_catalog()
+    by_number = {r["number"]: r for r in rooms}
     assert by_number["101"]["id"] == "room1"
     assert by_number["102"]["id"] == "room2"
-    assert [r["id"] for r in by_number.values() if r["has_devices"]] == ["room1", "room2"]
+    assert by_number["408"]["id"] == "408"
+    assert all(r["has_devices"] and "smart_controls" in r["amenities"] for r in rooms)
+
+
+def test_the_simulator_plays_exactly_the_catalog_rooms():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[2] / "simulator" / "simulator.py"
+    spec = importlib.util.spec_from_file_location("simulator_under_test", path)
+    sim = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sim)
+    assert list(sim.ROOMS) == [r["id"] for r in build_catalog()]
 
 
 def test_catalog_has_a_mix_to_filter_on():

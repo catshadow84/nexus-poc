@@ -24,8 +24,10 @@ export function ago(iso?: string | null): string {
   return `${Math.round(hours / 24)} d ago`;
 }
 
+/** "Room 101" for the old ids room1/room2, "Room 408" for every other room id. */
 export function roomLabel(roomId: string): string {
-  return roomId.replace(/^room\s*/i, 'Room ');
+  const legacy: Record<string, string> = { room1: '101', room2: '102' };
+  return `Room ${legacy[roomId] ?? roomId.replace(/^room\s*/i, '')}`;
 }
 
 /** A scrolling page, centered and no wider than 760 px so it also looks right in a browser. */

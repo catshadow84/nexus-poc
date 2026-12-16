@@ -56,7 +56,13 @@ export function viewLabel(view: string): string {
 }
 
 // Basics every room has: not worth a chip on the card.
-export const BASIC_AMENITIES = new Set(['wifi', 'air_conditioning', 'smart_tv', 'safe']);
+export const BASIC_AMENITIES = new Set([
+  'wifi',
+  'air_conditioning',
+  'smart_tv',
+  'safe',
+  'smart_controls', // every room is a smart room
+]);
 
 // ---------- what /rooms/catalog returns ----------
 

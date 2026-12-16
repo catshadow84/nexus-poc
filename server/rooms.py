@@ -268,16 +268,13 @@ async def pick_room_of_type(
     arrival: datetime,
     departure: datetime,
 ) -> str | None:
-    """The room the hotel gives a guest who booked a type, or None if none is free.
-
-    Rooms with (simulated) devices go first, so a demo guest lands where the
-    in-room controls work; then the lowest room number.
-    """
+    """The room the hotel gives a guest who booked a type, or None if none is free:
+    the lowest free room number of that type that fits the guests."""
     busy = await busy_rooms(session, arrival, departure)
     result = await session.execute(
         select(Room)
         .where(Room.room_type == room_type, Room.max_guests >= adults)
-        .order_by(Room.has_devices.desc(), Room.number)
+        .order_by(Room.number)
     )
     for room in result.scalars():
         if room.id not in busy:
