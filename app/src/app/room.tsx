@@ -22,6 +22,7 @@ import {
   RoomType,
   allPhotos,
   amenityLabel,
+  cancellationLine,
   catalogPhoto,
   sizeRange,
   viewsLabel,
@@ -35,10 +36,6 @@ const FEW_LEFT = 3;
 const MAX_WIDTH = 680;
 const AMENITIES_SHOWN = 6;
 
-/** "2027-01-14T05:00:00+01:00" -> "Thu 14 Jan, 05:00" (the hotel's own clock time). */
-function deadline(iso: string): string {
-  return `${prettyDate(iso.slice(0, 10))}, ${iso.slice(11, 16)}`;
-}
 
 /**
  * One room type for one stay, like a listing page: photos, what the room is, its rates from
@@ -127,6 +124,8 @@ export default function RoomTypeScreen() {
         rate_plan: chosen.rate_plan ?? 'Standard rate',
         total: String(chosen.total_amount),
         currency: chosen.currency,
+        cancellation: chosen.cancellation ?? '',
+        cancellation_fee_from: chosen.cancellation_fee_from ?? '',
       },
     });
   }
@@ -371,10 +370,7 @@ function RateCard({
   on: boolean;
   onPress: () => void;
 }) {
-  const free = !!o.cancellation && /^free cancellation/i.test(o.cancellation.trim()); // not "No free …"
-  const rule = free && o.cancellation_fee_from
-    ? `Free cancellation until ${deadline(o.cancellation_fee_from)}`
-    : (o.cancellation ?? 'Cancellation rules are shown when you book.');
+  const { free, text: rule } = cancellationLine(o.cancellation, o.cancellation_fee_from);
   return (
     <Pressable
       onPress={onPress}
