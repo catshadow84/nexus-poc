@@ -25,13 +25,17 @@ type RoomState = {
 
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
-/** A labelled slider that sends its value when the finger is lifted. */
+/**
+ * A labelled slider that sends its value when the finger is lifted. The number on the right
+ * follows the finger while it moves ("Brightness 65%").
+ */
 function Tune({
   label,
   value,
   min,
   max,
   step,
+  unit = '',
   onDone,
 }: {
   label: string;
@@ -39,11 +43,21 @@ function Tune({
   min: number;
   max: number;
   step: number;
+  unit?: string;
   onDone: (v: number) => void;
 }) {
+  const [live, setLive] = useState(value);
+  // When the room reports a new value (or another phone changes it), show that.
+  useEffect(() => setLive(value), [value]);
   return (
     <View style={{ marginTop: 14 }}>
-      <Text style={styles.sliderLabel}>{label}</Text>
+      <View style={styles.sliderHead}>
+        <Text style={styles.sliderLabel}>{label}</Text>
+        <Text style={styles.sliderValue}>
+          {Math.round(live)}
+          {unit}
+        </Text>
+      </View>
       <Slider
         style={styles.slider}
         minimumValue={min}
@@ -53,7 +67,9 @@ function Tune({
         minimumTrackTintColor={light.accent}
         maximumTrackTintColor={light.line}
         thumbTintColor={light.accent}
+        onValueChange={setLive}
         onSlidingComplete={onDone}
+        accessibilityLabel={label}
       />
     </View>
   );
@@ -439,6 +455,7 @@ export default function HomeScreen() {
         <Text style={st.cardTitle}>Light</Text>
         <Tune
           label="Brightness"
+          unit="%"
           min={0}
           max={100}
           step={5}
@@ -479,7 +496,7 @@ export default function HomeScreen() {
             />
           </View>
           <Tune
-            label={`Volume · ${bose.volume ?? 0}`}
+            label="Volume"
             min={0}
             max={100}
             step={5}
@@ -495,7 +512,8 @@ export default function HomeScreen() {
       <View style={st.card}>
         <Text style={st.cardTitle}>Curtains</Text>
         <Tune
-          label={`Open · ${curtainPct}%`}
+          label="Open"
+          unit="%"
           min={0}
           max={100}
           step={5}
@@ -662,7 +680,9 @@ function ListRow({
 }
 
 const styles = StyleSheet.create({
-  sliderLabel: { color: light.muted, fontSize: 13, marginBottom: 2, fontFamily: font.medium },
+  sliderHead: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 2 },
+  sliderLabel: { color: light.muted, fontSize: 13, fontFamily: font.medium },
+  sliderValue: { color: light.ink, fontSize: 15, fontFamily: font.semibold },
   slider: { width: '100%', height: 36 },
 });
 

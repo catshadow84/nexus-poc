@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { light } from '@/lib/brand';
+import { font, light } from '@/lib/brand';
 import { BASIC_AMENITIES, amenityLabel, viewLabel } from '@/lib/rooms';
 
 // Filters and sorting for the room types a search found (/rooms/types).
@@ -143,7 +143,7 @@ export function RoomFilters({
 }
 
 const styles = StyleSheet.create({
-  box: { marginTop: 18 },
+  box: { marginTop: 14, padding: 14, borderRadius: 16, backgroundColor: light.grey },
   sortRow: { gap: 8, paddingVertical: 2 },
   headerRow: {
     flexDirection: 'row',
@@ -152,9 +152,9 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   toggle: { paddingVertical: 6 },
-  toggleText: { color: light.navy, fontSize: 15, fontWeight: '700' },
-  clear: { color: light.muted, fontSize: 14, fontWeight: '600', paddingVertical: 6 },
-  sectionTitle: { color: light.muted, fontSize: 11, fontWeight: '700', letterSpacing: 1 },
+  toggleText: { color: light.navy, fontSize: 15, fontFamily: font.semibold },
+  clear: { color: light.muted, fontSize: 14, fontFamily: font.medium, paddingVertical: 6 },
+  sectionTitle: { color: light.muted, fontSize: 11, fontFamily: font.bold, letterSpacing: 1 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
   chip: {
     borderWidth: 1,
@@ -165,6 +165,6 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   chipOn: { backgroundColor: light.navy, borderColor: light.navy },
-  chipText: { color: light.ink, fontSize: 13, fontWeight: '600' },
+  chipText: { color: light.ink, fontSize: 13, fontFamily: font.semibold },
   chipTextOn: { color: '#fff' },
 });
