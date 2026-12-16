@@ -32,8 +32,13 @@ export function prettyDate(iso: string): string {
   return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`;
 }
 
+const CURRENCY_SYMBOL: Record<string, string> = { EUR: '€', USD: '$', GBP: '£' };
+
+/** "€225", "€112.50"; other currencies "225.00 LBP". */
 export function money(amount: number, currency: string): string {
-  return `${amount.toFixed(2)} ${currency}`;
+  const symbol = CURRENCY_SYMBOL[currency];
+  if (!symbol) return `${amount.toFixed(2)} ${currency}`;
+  return `${symbol}${Number.isInteger(amount) ? amount : amount.toFixed(2)}`;
 }
 
 /** The server sends UTC times without a "Z"; read them as UTC. */
