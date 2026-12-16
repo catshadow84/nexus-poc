@@ -120,4 +120,58 @@ export const Icon = {
       <Path d={open ? 'M8 11V7a4 4 0 0 1 7.7-1.5' : 'M8 11V7a4 4 0 0 1 8 0v4'} />
     </Base>
   ),
+  Bulb: (p: IconProps) => (
+    <Base {...p}>
+      <Path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z" />
+    </Base>
+  ),
+  Curtain: (p: IconProps) => (
+    <Base {...p}>
+      <Path d="M3 4h18M5 4v16M19 4v16M5 4c2 4 2 12 0 16M19 4c-2 4-2 12 0 16" />
+    </Base>
+  ),
+  Speaker: (p: IconProps) => (
+    <Base {...p}>
+      <Path d="M9 18V6l11-2v12" />
+      <Circle cx={6} cy={18} r={3} />
+      <Circle cx={17} cy={16} r={3} />
+    </Base>
+  ),
+  Snow: (p: IconProps) => (
+    <Base {...p}>
+      <Path d="M12 2v20M4.9 6.5l14.2 11M4.9 17.5l14.2-11" />
+    </Base>
+  ),
+  Sun: (p: IconProps) => (
+    <Base {...p}>
+      <Circle cx={12} cy={12} r={4} />
+      <Path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+    </Base>
+  ),
+  Moon: (p: IconProps) => (
+    <Base {...p}>
+      <Path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
+    </Base>
+  ),
+  Target: (p: IconProps) => (
+    <Base {...p}>
+      <Circle cx={12} cy={12} r={8} />
+      <Circle cx={12} cy={12} r={3} />
+    </Base>
+  ),
+  Coffee: (p: IconProps) => (
+    <Base {...p}>
+      <Path d="M5 8h11v6a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5zM16 10h2a2 2 0 0 1 0 4h-2M8 3v2M11 3v2" />
+    </Base>
+  ),
+  Receipt: (p: IconProps) => (
+    <Base {...p}>
+      <Path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" />
+    </Base>
+  ),
+  Exit: (p: IconProps) => (
+    <Base {...p}>
+      <Path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10" />
+    </Base>
+  ),
 };

@@ -1,23 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Slider from '@react-native-community/slider';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { WS_URL } from '@/config';
 import { api } from '@/lib/api';
-import { brand } from '@/lib/brand';
+import { font, light } from '@/lib/brand';
 import { groupPin, prettyMoment } from '@/lib/dates';
 import { clearToken, getStaff, getToken, getTrip } from '@/lib/session';
-import {
-  Banner,
-  Button,
-  Card,
-  Chip,
-  Header,
-  Screen,
-  layout,
-  roomLabel,
-  text,
-} from '@/components/ui';
+import { roomLabel } from '@/components/ui';
+import { GBanner, GScreen } from '@/components/guest-ui';
+import { Icon } from '@/components/icons';
 
 type DeviceState = {
   desired?: Record<string, any> | null;
@@ -58,9 +50,9 @@ function Tune({
         maximumValue={max}
         step={step}
         value={value}
-        minimumTrackTintColor={brand.amber}
-        maximumTrackTintColor={brand.border}
-        thumbTintColor={brand.amber}
+        minimumTrackTintColor={light.accent}
+        maximumTrackTintColor={light.line}
+        thumbTintColor={light.accent}
         onSlidingComplete={onDone}
       />
     </View>
@@ -248,9 +240,13 @@ export default function HomeScreen() {
 
   if (!state || !state.devices) {
     return (
-      <Screen>
-        <Header title="Connecting…" subtitle="Reaching your room" onBack={goBack} />
-      </Screen>
+      <GScreen grey>
+        <TopRow onBack={goBack} backLabel={isGuest ? 'Trips' : 'Rooms'} />
+        <View style={st.keyCard}>
+          <Text style={st.keySmall}>Reaching your room…</Text>
+          <Text style={st.keyRoom}>{roomLabel(roomId)}</Text>
+        </View>
+      </GScreen>
     );
   }
 
@@ -262,128 +258,185 @@ export default function HomeScreen() {
 
   const lampOn = lamp.power === 'on';
   const boseOn = bose.power === 'on';
+  const acOn = !!ac.mode && ac.mode !== 'off';
+  const curtainPct = curtain.open_pct ?? 0;
   const unlocked = door.locked === false;
   const first = guestName ? guestName.split(' ')[0] : null;
+  const target = ac.target_c ?? 22;
+
+  function setTarget(t: number) {
+    const v = Math.min(30, Math.max(16, Math.round(t * 2) / 2));
+    sendCommand('central_ac', { target_c: v, mode: acOn ? ac.mode : 'cool' });
+  }
 
   return (
-    <Screen>
-      <Header
-        title={isGuest ? (first ? `Welcome, ${first}` : 'Your room') : 'Room controls'}
-        subtitle={roomLabel(roomId)}
+    <GScreen grey>
+      <TopRow
         onBack={goBack}
+        backLabel={isGuest ? 'Trips' : 'Rooms'}
+        right={
+          <View style={st.live}>
+            <View
+              style={[st.liveDot, { backgroundColor: connected ? light.accent : light.danger }]}
+            />
+            <Text style={st.liveText}>{connected ? 'Live' : 'Offline'}</Text>
+          </View>
+        }
       />
 
-      <View style={layout.row}>
-        <Chip label={connected ? 'Live' : 'Offline'} tone={connected ? 'ok' : 'danger'} selected />
-        {!isGuest &&
-          (['room1', 'room2'] as const).map((r) => (
-            <Chip
-              key={r}
-              label={roomLabel(r)}
-              tone="info"
-              selected={roomId === r}
-              onPress={() => setRoomId(r)}
-            />
+      {!isGuest && (
+        <View style={st.chipRow}>
+          {(['room1', 'room2'] as const).map((r) => (
+            <Seg key={r} label={roomLabel(r)} on={roomId === r} onPress={() => setRoomId(r)} />
           ))}
-        {!isGuest && guestName && <Chip label={`Guest: ${guestName}`} />}
-      </View>
-
-      {notice && <Banner text={notice} />}
-
-      {/* ---- DOOR ---- */}
-      <Card>
-        <View style={layout.rowSpread}>
-          <Text style={text.strong}>Door</Text>
-          <Chip label={unlocked ? 'Unlocked' : 'Locked'} tone={unlocked ? 'warn' : 'ok'} selected />
+          {guestName && <Text style={st.muted}>Guest: {guestName}</Text>}
         </View>
-        <Text style={text.muted}>
-          {unlocked ? 'The door locks again by itself.' : 'Tap to open your door.'}
+      )}
+
+      {notice && <GBanner text={notice} />}
+
+      {/* ---- KEY ---- */}
+      <View style={st.keyCard}>
+        <Text style={st.keySmall}>
+          {isGuest ? (first ? `Welcome, ${first}` : 'Your room') : 'Room controls'}
         </Text>
+        <Text style={st.keyRoom}>{roomLabel(roomId)}</Text>
         {isGuest && doorPin && (
-          <View style={styles.pinBox}>
-            <Text style={styles.pinLabel}>Your door code</Text>
-            <Text style={styles.pin}>{groupPin(doorPin)}</Text>
-            {doorPinUntil && (
-              <Text style={text.muted}>Works until {prettyMoment(doorPinUntil)}.</Text>
-            )}
-          </View>
+          <Text style={st.keySmall}>
+            Door code <Text style={st.keyPin}>{groupPin(doorPin)}</Text>
+            {doorPinUntil ? ` · until ${prettyMoment(doorPinUntil)}` : ''}
+          </Text>
         )}
-        <View style={layout.gap}>
-          <Button
-            label="Unlock door"
-            disabled={unlocked}
-            onPress={() => sendCommand('door', { locked: false })}
-          />
-        </View>
-      </Card>
+        <Pressable
+          onPress={() => sendCommand('door', { locked: false })}
+          disabled={unlocked}
+          accessibilityRole="button"
+          accessibilityLabel={unlocked ? 'Door unlocked' : 'Unlock door'}
+          style={[st.unlock, unlocked && { backgroundColor: light.accentSoft }]}
+        >
+          <Icon.Lock open={unlocked} size={20} color={unlocked ? light.accentInk : light.ink} />
+          <Text style={[st.unlockText, unlocked && { color: light.accentInk }]}>
+            {unlocked ? 'Unlocked · locks again by itself' : 'Unlock door'}
+          </Text>
+        </Pressable>
+      </View>
 
       {/* ---- SCENES ---- */}
-      <View style={styles.tiles}>
-        <Pressable style={styles.tile} onPress={() => runScene('good_morning')} accessibilityRole="button">
-          <Text style={styles.tileIcon}>☀︎</Text>
-          <Text style={styles.tileText}>Good morning</Text>
-        </Pressable>
-        <Pressable style={styles.tile} onPress={() => runScene('focus')} accessibilityRole="button">
-          <Text style={styles.tileIcon}>◆</Text>
-          <Text style={styles.tileText}>Focus</Text>
-        </Pressable>
-        <Pressable style={styles.tile} onPress={() => runScene('goodnight')} accessibilityRole="button">
-          <Text style={styles.tileIcon}>☾</Text>
-          <Text style={styles.tileText}>Goodnight</Text>
-        </Pressable>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={st.scenes}
+      >
+        <Scene label="Good morning" onPress={() => runScene('good_morning')}>
+          <Icon.Sun size={18} />
+        </Scene>
+        <Scene label="Focus" onPress={() => runScene('focus')}>
+          <Icon.Target size={18} />
+        </Scene>
+        <Scene label="Goodnight" onPress={() => runScene('goodnight')}>
+          <Icon.Moon size={18} />
+        </Scene>
+      </ScrollView>
+
+      {/* ---- TILES ---- */}
+      <Text style={st.h2}>Your room</Text>
+      <View style={st.tiles}>
+        <Tile
+          name="Lights"
+          status={lampOn ? `On · ${lamp.brightness ?? 0}%` : 'Off'}
+          on={lampOn}
+          icon={(c) => <Icon.Bulb color={c} size={26} />}
+          onPress={() =>
+            sendCommand('light', {
+              power: lampOn ? 'off' : 'on',
+              brightness: lamp.brightness || 80,
+              color: lamp.color || 'warm',
+            })
+          }
+        />
+        <Tile
+          name="Curtains"
+          status={curtainPct > 0 ? `Open · ${curtainPct}%` : 'Closed'}
+          on={curtainPct > 0}
+          icon={(c) => <Icon.Curtain color={c} size={26} />}
+          onPress={() => sendCommand('curtain', { open_pct: curtainPct > 0 ? 0 : 100 })}
+        />
+        <Tile
+          name="Speaker"
+          status={boseOn ? (bose.playing ? 'Playing' : 'On · paused') : 'Off'}
+          on={boseOn}
+          icon={(c) => <Icon.Speaker color={c} size={26} />}
+          onPress={() =>
+            sendCommand('bose', {
+              power: boseOn ? 'off' : 'on',
+              volume: bose.volume ?? 25,
+              playing: false,
+            })
+          }
+        />
+        <Tile
+          name="Air conditioning"
+          status={acOn ? `${cap(ac.mode)} · ${target}°C` : 'Off'}
+          on={acOn}
+          icon={(c) => <Icon.Snow color={c} size={26} />}
+          onPress={() =>
+            sendCommand('central_ac', { target_c: target, mode: acOn ? 'off' : 'cool' })
+          }
+        />
       </View>
 
-      {/* ---- SHORTCUTS ---- */}
-      <View style={styles.tiles}>
-        <Pressable
-          style={styles.tile}
-          onPress={() => router.push(`/nora?room_id=${roomId}&from=room`)}
-          accessibilityRole="button"
-        >
-          <Text style={styles.tileIcon}>◉</Text>
-          <Text style={styles.tileText}>Ask NORA</Text>
-        </Pressable>
-        {isGuest && (
-          <>
-            <Pressable style={styles.tile} onPress={() => router.push('/services')} accessibilityRole="button">
-              <Text style={styles.tileIcon}>☕︎</Text>
-              <Text style={styles.tileText}>Room service</Text>
-            </Pressable>
-            <Pressable
-              style={styles.tile}
-              onPress={() => router.push(bookingId ? `/summary?booking_id=${bookingId}` : '/bookings')}
-              accessibilityRole="button"
-            >
-              <Text style={styles.tileIcon}>≡</Text>
-              <Text style={styles.tileText}>My bill</Text>
-            </Pressable>
-          </>
+      {/* ---- TEMPERATURE ---- */}
+      <View style={st.card}>
+        <View style={st.spread}>
+          <View>
+            <Text style={st.cardTitle}>Temperature</Text>
+            <Text style={st.muted}>
+              Now {ac.current_c ?? '—'}°C
+              {ac.power_kw != null ? ` · ${ac.power_kw} kW` : ''}
+            </Text>
+          </View>
+          <Text style={st.bigNum}>{target}°C</Text>
+        </View>
+        <View style={[st.row, { marginTop: 14 }]}>
+          <Pressable
+            onPress={() => setTarget(target - 0.5)}
+            accessibilityRole="button"
+            accessibilityLabel="Cooler"
+            style={st.plusMinus}
+          >
+            <Text style={st.plusMinusText}>−</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setTarget(target + 0.5)}
+            accessibilityRole="button"
+            accessibilityLabel="Warmer"
+            style={st.plusMinus}
+          >
+            <Text style={st.plusMinusText}>+</Text>
+          </Pressable>
+        </View>
+        <View style={[st.chipRow, { marginTop: 12 }]}>
+          {(['cool', 'heat', 'eco', 'off'] as const).map((m) => (
+            <Seg
+              key={m}
+              label={cap(m)}
+              on={ac.mode === m}
+              onPress={() =>
+                sendCommand('central_ac', { target_c: m === 'eco' ? 26 : target, mode: m })
+              }
+            />
+          ))}
+        </View>
+        {ac.mode === 'eco' && (
+          <Text style={[st.muted, { marginTop: 8 }]}>
+            Eco saves energy by keeping the room at 26°C.
+          </Text>
         )}
       </View>
 
       {/* ---- LIGHT ---- */}
-      <Card>
-        <View style={layout.rowSpread}>
-          <Text style={text.strong}>Light</Text>
-          <Chip
-            label={lampOn ? `On · ${lamp.brightness ?? 0}%` : 'Off'}
-            tone={lampOn ? 'warn' : 'neutral'}
-            selected={lampOn}
-          />
-        </View>
-        <View style={layout.gap}>
-          <Button
-            label={lampOn ? 'Turn off' : 'Turn on'}
-            kind={lampOn ? 'ghost' : 'primary'}
-            onPress={() =>
-              sendCommand('light', {
-                power: lampOn ? 'off' : 'on',
-                brightness: lamp.brightness || 80,
-                color: 'warm',
-              })
-            }
-          />
-        </View>
+      <View style={st.card}>
+        <Text style={st.cardTitle}>Light</Text>
         <Tune
           label="Brightness"
           min={0}
@@ -391,20 +444,15 @@ export default function HomeScreen() {
           step={5}
           value={lamp.brightness ?? 0}
           onDone={(v) =>
-            sendCommand('light', {
-              power: 'on',
-              brightness: Math.round(v),
-              color: lamp.color || 'warm',
-            })
+            sendCommand('light', { power: 'on', brightness: Math.round(v), color: lamp.color || 'warm' })
           }
         />
-        <View style={[layout.row, layout.gap]}>
+        <View style={st.chipRow}>
           {(['warm', 'neutral', 'cool'] as const).map((c) => (
-            <Chip
+            <Seg
               key={c}
-              label={c}
-              tone={lamp.color === c ? 'warn' : 'neutral'}
-              selected={lamp.color === c}
+              label={cap(c)}
+              on={lamp.color === c}
               onPress={() =>
                 sendCommand('light', {
                   power: lamp.power || 'on',
@@ -415,168 +463,324 @@ export default function HomeScreen() {
             />
           ))}
         </View>
-      </Card>
+      </View>
 
-      {/* ---- AIR CONDITIONING ---- */}
-      <Card>
-        <View style={layout.rowSpread}>
-          <Text style={text.strong}>Air conditioning</Text>
-          <Chip
-            label={cap(ac.mode ?? 'cool')}
-            tone={ac.mode === 'eco' ? 'ok' : ac.mode === 'off' ? 'neutral' : 'info'}
-            selected={ac.mode !== 'off'}
-          />
-        </View>
-        <Text style={styles.big}>{ac.current_c ?? '—'}°C</Text>
-        <Text style={text.muted}>
-          Target {ac.target_c ?? '—'}°C
-          {ac.power_kw != null ? ` · using ${ac.power_kw} kW` : ''}
-        </Text>
-        <View style={[layout.row, layout.gap]}>
-          {(['cool', 'heat', 'eco', 'off'] as const).map((m) => (
-            <Chip
-              key={m}
-              label={cap(m)}
-              tone={m === 'eco' ? 'ok' : 'info'}
-              selected={ac.mode === m}
+      {/* ---- SPEAKER ---- */}
+      {boseOn && (
+        <View style={st.card}>
+          <View style={st.spread}>
+            <Text style={st.cardTitle}>Speaker</Text>
+            <Seg
+              label={bose.playing ? 'Pause' : 'Play'}
+              on={!!bose.playing}
               onPress={() =>
-                sendCommand('central_ac', {
-                  target_c: m === 'eco' ? 26 : (ac.target_c ?? 22),
-                  mode: m,
-                })
+                sendCommand('bose', { power: 'on', volume: bose.volume ?? 25, playing: !bose.playing })
               }
             />
-          ))}
-        </View>
-        {ac.mode === 'eco' && (
-          <Text style={text.muted}>Eco saves energy by keeping the room at 26°C.</Text>
-        )}
-        <Tune
-          label="Target temperature"
-          min={16}
-          max={30}
-          step={0.5}
-          value={ac.target_c ?? 22}
-          onDone={(v) =>
-            sendCommand('central_ac', {
-              target_c: Number(v.toFixed(1)),
-              mode: ac.mode && ac.mode !== 'off' ? ac.mode : 'cool',
-            })
-          }
-        />
-      </Card>
-
-      {/* ---- MUSIC ---- */}
-      <Card>
-        <View style={layout.rowSpread}>
-          <Text style={text.strong}>Bose speaker</Text>
-          <Chip
-            label={boseOn ? (bose.playing ? 'Playing' : 'Paused') : 'Off'}
-            tone={boseOn ? 'warn' : 'neutral'}
-            selected={boseOn}
-          />
-        </View>
-        <View style={layout.gap}>
-          <Button
-            label={boseOn ? 'Turn off' : 'Turn on'}
-            kind={boseOn ? 'ghost' : 'primary'}
-            onPress={() =>
-              sendCommand('bose', {
-                power: boseOn ? 'off' : 'on',
-                volume: bose.volume ?? 25,
-                playing: false,
-              })
+          </View>
+          <Tune
+            label={`Volume · ${bose.volume ?? 0}`}
+            min={0}
+            max={100}
+            step={5}
+            value={bose.volume ?? 20}
+            onDone={(v) =>
+              sendCommand('bose', { power: 'on', volume: Math.round(v), playing: !!bose.playing })
             }
           />
         </View>
-        {boseOn && (
-          <>
-            <View style={layout.gap}>
-              <Button
-                label={bose.playing ? 'Pause' : 'Play'}
-                onPress={() =>
-                  sendCommand('bose', {
-                    power: 'on',
-                    volume: bose.volume ?? 25,
-                    playing: !bose.playing,
-                  })
-                }
-              />
-            </View>
-            <Tune
-              label={`Volume · ${bose.volume ?? 0}`}
-              min={0}
-              max={100}
-              step={5}
-              value={bose.volume ?? 20}
-              onDone={(v) =>
-                sendCommand('bose', {
-                  power: 'on',
-                  volume: Math.round(v),
-                  playing: !!bose.playing,
-                })
-              }
-            />
-          </>
-        )}
-      </Card>
+      )}
 
       {/* ---- CURTAIN ---- */}
-      <Card>
-        <View style={layout.rowSpread}>
-          <Text style={text.strong}>Curtain</Text>
-          <Chip label={`${curtain.open_pct ?? 0}% open`} />
-        </View>
+      <View style={st.card}>
+        <Text style={st.cardTitle}>Curtains</Text>
         <Tune
-          label="Open"
+          label={`Open · ${curtainPct}%`}
           min={0}
           max={100}
           step={5}
-          value={curtain.open_pct ?? 0}
+          value={curtainPct}
           onDone={(v) => sendCommand('curtain', { open_pct: Math.round(v) })}
         />
-      </Card>
+      </View>
 
-      {/* ---- GUEST ACTIONS ---- */}
-      {isGuest && (
-        <View style={{ marginTop: 20, gap: 10 }}>
-          <Button label="Check out" kind="danger" onPress={askCheckOut} />
-          <Button label="Sign out" kind="ghost" onPress={signOut} />
+      {/* ---- NORA ---- */}
+      <Pressable
+        onPress={() => router.push(`/nora?room_id=${roomId}&from=room`)}
+        accessibilityRole="button"
+        style={[st.card, st.noraRow]}
+      >
+        <View style={st.noraBadge}>
+          <Icon.Sparkle color="#FFFFFF" size={20} />
         </View>
-      )}
+        <View style={{ flex: 1 }}>
+          <Text style={st.cardTitle}>Ask NORA</Text>
+          <Text style={st.muted}>"I'm cold" · "Two coffees, please" · "Late checkout?"</Text>
+        </View>
+        <Icon.Forward size={16} color={light.muted} />
+      </Pressable>
 
+      {/* ---- DURING YOUR STAY ---- */}
+      {isGuest && (
+        <>
+          <Text style={st.h2}>During your stay</Text>
+          <View style={[st.card, { paddingVertical: 0, marginTop: 0 }]}>
+            <ListRow label="Order food and drinks" onPress={() => router.push('/services')}>
+              <Icon.Coffee size={20} />
+            </ListRow>
+            <ListRow
+              label="Your bill"
+              onPress={() =>
+                router.push(bookingId ? `/summary?booking_id=${bookingId}` : '/bookings')
+              }
+            >
+              <Icon.Receipt size={20} />
+            </ListRow>
+            <ListRow label="Check out" danger last onPress={askCheckOut}>
+              <Icon.Exit size={20} color={light.danger} />
+            </ListRow>
+          </View>
+          <Pressable onPress={signOut} accessibilityRole="button" style={st.signOut}>
+            <Text style={st.signOutText}>Sign out</Text>
+          </Pressable>
+        </>
+      )}
       <View style={{ height: 24 }} />
-    </Screen>
+    </GScreen>
+  );
+}
+
+function TopRow({
+  onBack,
+  backLabel,
+  right,
+}: {
+  onBack: () => void;
+  backLabel: string;
+  right?: React.ReactNode;
+}) {
+  return (
+    <View style={st.top}>
+      <Pressable onPress={onBack} accessibilityRole="button" hitSlop={8} style={st.backRow}>
+        <Icon.Back size={16} />
+        <Text style={st.backText}>{backLabel}</Text>
+      </Pressable>
+      {right}
+    </View>
+  );
+}
+
+function Seg({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
+      style={[st.seg, on && { backgroundColor: light.ink, borderColor: light.ink }]}
+    >
+      <Text style={[st.segText, on && { color: '#FFFFFF' }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Scene({
+  label,
+  onPress,
+  children,
+}: {
+  label: string;
+  onPress: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={st.scene}>
+      {children}
+      <Text style={st.sceneText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Tile({
+  name,
+  status,
+  on,
+  icon,
+  onPress,
+}: {
+  name: string;
+  status: string;
+  on: boolean;
+  icon: (color: string) => React.ReactNode;
+  onPress: () => void;
+}) {
+  const fg = on ? '#FFFFFF' : light.ink;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={`${name}, ${status}`}
+      style={[st.tile, on && { backgroundColor: light.accent }]}
+    >
+      {icon(fg)}
+      <View>
+        <Text style={[st.tileName, { color: fg }]} numberOfLines={1}>
+          {name}
+        </Text>
+        <Text style={[st.tileStatus, { color: on ? '#D5EBE9' : light.muted }]} numberOfLines={1}>
+          {status}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+function ListRow({
+  label,
+  onPress,
+  danger = false,
+  last = false,
+  children,
+}: {
+  label: string;
+  onPress: () => void;
+  danger?: boolean;
+  last?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={[st.listRow, !last && { borderBottomWidth: 1, borderBottomColor: light.hairline }]}
+    >
+      {children}
+      <Text style={[st.listText, danger && { color: light.danger }]}>{label}</Text>
+      <Icon.Forward size={16} color={light.muted} />
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  tiles: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  tile: {
-    flex: 1,
-    backgroundColor: brand.surface,
-    borderWidth: 1,
-    borderColor: brand.border,
-    borderRadius: 16,
-    paddingVertical: 16,
-    paddingHorizontal: 8,
-    alignItems: 'center',
-    gap: 6,
-  },
-  tileIcon: { color: brand.amberText, fontSize: 20 },
-  tileText: { color: brand.text, fontSize: 13, fontWeight: '600', textAlign: 'center' },
-  pinBox: {
-    marginTop: 12,
-    backgroundColor: brand.bg,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: brand.border,
-    padding: 14,
-    alignItems: 'center',
-  },
-  pinLabel: { color: brand.muted, fontSize: 12, fontWeight: '700', letterSpacing: 0.5 },
-  pin: { color: brand.navy, fontSize: 34, fontWeight: '800', letterSpacing: 4, marginTop: 4 },
-  big: { color: brand.text, fontSize: 40, fontWeight: '800', marginTop: 10 },
-  sliderLabel: { color: brand.muted, fontSize: 12, marginBottom: 2, letterSpacing: 0.5 },
+  sliderLabel: { color: light.muted, fontSize: 13, marginBottom: 2, fontFamily: font.medium },
   slider: { width: '100%', height: 36 },
+});
+
+const st = StyleSheet.create({
+  top: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 44,
+  },
+  backRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8 },
+  backText: { color: light.ink, fontSize: 15, fontFamily: font.semibold },
+  live: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  liveDot: { width: 8, height: 8, borderRadius: 4 },
+  liveText: { color: light.muted, fontSize: 13, fontFamily: font.medium },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 8 },
+  row: { flexDirection: 'row', gap: 10 },
+  spread: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  muted: { color: light.muted, fontSize: 13, fontFamily: font.regular, marginTop: 2 },
+  keyCard: {
+    marginTop: 8,
+    backgroundColor: light.ink,
+    borderRadius: 24,
+    padding: 20,
+    paddingTop: 22,
+  },
+  keySmall: { color: '#A9B4B6', fontSize: 13, fontFamily: font.medium, marginTop: 2 },
+  keyPin: { color: '#FFFFFF', fontFamily: font.semibold, letterSpacing: 2 },
+  keyRoom: {
+    color: '#FFFFFF',
+    fontSize: 34,
+    fontFamily: font.display,
+    letterSpacing: -0.5,
+    marginTop: 4,
+  },
+  unlock: {
+    marginTop: 18,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  unlockText: { color: light.ink, fontSize: 16, fontFamily: font.semibold },
+  scenes: { gap: 8, paddingVertical: 14 },
+  scene: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    height: 40,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: light.line,
+  },
+  sceneText: { color: light.ink, fontSize: 14, fontFamily: font.semibold },
+  h2: {
+    color: light.ink,
+    fontSize: 18,
+    fontFamily: font.heading,
+    marginTop: 10,
+    marginBottom: 10,
+    marginLeft: 4,
+  },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  tile: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    height: 112,
+    borderRadius: 20,
+    padding: 14,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'space-between',
+  },
+  tileName: { fontSize: 15, fontFamily: font.semibold },
+  tileStatus: { fontSize: 13, fontFamily: font.regular, marginTop: 2 },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 16, marginTop: 10 },
+  cardTitle: { color: light.ink, fontSize: 15, fontFamily: font.semibold },
+  bigNum: { color: light.ink, fontSize: 26, fontFamily: font.display },
+  plusMinus: {
+    flex: 1,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: light.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  plusMinusText: { color: light.ink, fontSize: 20, fontFamily: font.semibold },
+  seg: {
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: light.line,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+  },
+  segText: { color: light.ink, fontSize: 13, fontFamily: font.semibold },
+  noraRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  noraBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: light.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16 },
+  listText: { flex: 1, color: light.ink, fontSize: 15, fontFamily: font.medium },
+  signOut: { alignItems: 'center', paddingVertical: 16, marginTop: 6 },
+  signOutText: {
+    color: light.ink,
+    fontSize: 15,
+    fontFamily: font.semibold,
+    textDecorationLine: 'underline',
+  },
 });
