@@ -11,7 +11,15 @@ logging.basicConfig(level=logging.INFO, format="%(name)s %(message)s")
 log = logging.getLogger("sim")
 
 
-ROOMS = ("room1", "room2")
+def hotel_rooms() -> list[str]:
+    """Every room of the hotel: 4 floors of 10, the same ids as server/seed_rooms.py
+    (rooms 101 and 102 keep their old ids room1 and room2)."""
+    legacy = {"101": "room1", "102": "room2"}
+    numbers = [f"{floor}{pos:02d}" for floor in range(1, 5) for pos in range(1, 11)]
+    return [legacy.get(n, n) for n in numbers]
+
+
+ROOMS = tuple(hotel_rooms())
 DEVICES = ("light", "central_ac", "bose", "curtain", "door")
 
 state = {
@@ -116,14 +124,40 @@ HANDLERS = {
 }
 
 
-async def device_loop(room: str, device: str):
-    topic = f"nexus/{room}/{device}/command"
+# One command at a time per device (a curtain must finish moving before the next
+# command), but devices and rooms run side by side, so a slow AC change in one
+# room never holds up another.
+_locks: dict[tuple[str, str], asyncio.Lock] = {}
+
+
+async def run_command(client, room: str, device: str, value: dict):
+    lock = _locks.setdefault((room, device), asyncio.Lock())
+    async with lock:
+        try:
+            await HANDLERS[device](client, room, value)
+        except Exception as e:
+            log.exception("handler failed for %s/%s: %s", room, device, e)
+
+
+async def main():
+    # One connection for the whole hotel: 40 rooms x 5 devices would otherwise be
+    # 200 connections to the broker.
     async with aiomqtt.Client("localhost", 1883) as client:
-        await client.subscribe(topic)
-        log.info("%s/%s subscribed to %s", room, device, topic)
-        await publish_state(client, room, device)
+        await client.subscribe("nexus/+/+/command")
+        log.info("simulating %d rooms: %s", len(ROOMS), ", ".join(ROOMS))
+        for room in ROOMS:
+            for device in DEVICES:
+                await publish_state(client, room, device)
+        running = set()
         async with client.messages() as messages:
             async for message in messages:
+                parts = str(message.topic).split("/")
+                if len(parts) != 4:
+                    continue
+                _, room, device, _ = parts
+                if room not in state or device not in HANDLERS:
+                    log.warning("ignoring command for unknown %s/%s", room, device)
+                    continue
                 try:
                     payload = json.loads(message.payload)
                 except Exception:
@@ -131,18 +165,9 @@ async def device_loop(room: str, device: str):
                     continue
                 value = payload.get("value", {})
                 log.info("<- %s/%s %s", room, device, value)
-                try:
-                    await HANDLERS[device](client, room, value)
-                except Exception as e:
-                    log.exception("handler failed for %s/%s: %s", room, device, e)
-
-
-async def main():
-    tasks = []
-    for room in ROOMS:
-        for device in DEVICES:
-            tasks.append(device_loop(room, device))
-    await asyncio.gather(*tasks)
+                task = asyncio.create_task(run_command(client, room, device, value))
+                running.add(task)
+                task.add_done_callback(running.discard)
 
 
 if __name__ == "__main__":

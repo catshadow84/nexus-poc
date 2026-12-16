@@ -161,8 +161,8 @@ class Room(Base):
 
     __tablename__ = "rooms"
 
-    # The id bookings, devices and doors use. The two rooms with (simulated)
-    # devices keep their old ids "room1" and "room2"; every other room uses its number.
+    # The id bookings, devices and doors use. Rooms 101 and 102 keep their old
+    # ids "room1" and "room2"; every other room uses its number.
     id: Mapped[str] = mapped_column(String, primary_key=True)
     number: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     floor: Mapped[int] = mapped_column(Integer, nullable=False)

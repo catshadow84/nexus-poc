@@ -33,11 +33,12 @@ TYPES: dict[str, tuple[str, int, int, str]] = {
     SUITE: ("1 king bed + sofa bed", 4, 48, "room-2"),
 }
 
-# Rooms 101 and 102 have the (simulated) devices; they keep the ids the
-# simulator, doors and existing bookings already use.
+# Every room is a smart room (lights, AC, curtain, speaker, door from the app).
+# Rooms 101 and 102 were the first two and keep the ids "room1" and "room2" that
+# older bookings, doors and the simulator use; every other room's id is its number.
 DEVICE_ROOM_IDS = {"101": "room1", "102": "room2"}
 
-BASE_AMENITIES = ["wifi", "air_conditioning", "smart_tv", "safe"]
+BASE_AMENITIES = ["wifi", "air_conditioning", "smart_tv", "safe", "smart_controls"]
 
 
 def _room_type(floor: int, position: int) -> str:
@@ -68,7 +69,7 @@ def build_catalog() -> list[dict]:
             beds, max_guests, size, photo = TYPES[room_type]
             corner = position in (1, ROOMS_PER_FLOOR)
             view = _view(floor, position)
-            has_devices = number in DEVICE_ROOM_IDS
+            has_devices = True
 
             amenities = list(BASE_AMENITIES)
             if room_type != SINGLE:
@@ -79,8 +80,6 @@ def build_catalog() -> list[dict]:
                 amenities += ["bathtub", "coffee_machine", "work_desk"]
             if room_type == SUITE:
                 amenities.append("living_room")
-            if has_devices:
-                amenities.append("smart_controls")
 
             rooms.append(
                 {
