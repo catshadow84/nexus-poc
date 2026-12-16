@@ -9,7 +9,8 @@ import {
   View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { light } from '@/lib/brand';
+import { Icon } from '@/components/icons';
+import { font, light } from '@/lib/brand';
 import { MONTHS, nightsBetween, toIso } from '@/lib/dates';
 
 /** Light page for the guest booking flow. Centered and narrow so it also looks right in a browser. */
@@ -24,10 +25,10 @@ export function GScreen({ children }: { children: ReactNode }) {
   );
 }
 
-export function Wordmark({ color = light.navy }: { color?: string }) {
+export function Wordmark({ color = light.ink }: { color?: string }) {
   return (
     <Text style={[s.wordmark, { color }]}>
-      nexus<Text style={{ color: light.amber }}>.</Text>
+      nexus<Text style={{ color: light.accent }}>.</Text>
     </Text>
   );
 }
@@ -36,8 +37,14 @@ export function TopBar({ onBack, right }: { onBack?: () => void; right?: ReactNo
   return (
     <View style={s.topBar}>
       {onBack ? (
-        <Pressable onPress={onBack} accessibilityRole="button" style={s.backBtn}>
-          <Text style={s.backText}>‹ Back</Text>
+        <Pressable
+          onPress={onBack}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          hitSlop={4}
+          style={s.backBtn}
+        >
+          <Icon.Back size={18} color={light.ink} />
         </Pressable>
       ) : (
         <Wordmark />
@@ -252,8 +259,8 @@ export function Calendar({
                 <Text
                   style={[
                     s.calDayText,
-                    past && { color: '#B7C3CF' },
-                    (isStart || isEnd) && { color: '#fff', fontWeight: '700' },
+                    past && { color: light.faint, textDecorationLine: 'line-through' },
+                    (isStart || isEnd) && { color: '#fff', fontFamily: font.semibold },
                   ]}
                 >
                   {Number(iso.slice(8))}
@@ -277,53 +284,66 @@ const s = StyleSheet.create({
     maxWidth: 680,
     alignSelf: 'center',
   },
-  wordmark: { fontSize: 24, fontWeight: '800', letterSpacing: 0.5 },
+  wordmark: { fontSize: 24, fontFamily: font.display, letterSpacing: -0.5 },
   topBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 16,
-    minHeight: 36,
+    minHeight: 44,
   },
-  backBtn: { paddingVertical: 6, paddingRight: 12 },
-  backText: { color: light.navy, fontSize: 16, fontWeight: '600' },
-  card: {
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: light.card,
-    borderRadius: 18,
     borderWidth: 1,
     borderColor: light.line,
+  },
+  card: {
+    backgroundColor: light.card,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: light.hairline,
     padding: 16,
     marginTop: 14,
     overflow: 'hidden',
   },
   primary: {
-    backgroundColor: light.amber,
-    borderRadius: 14,
-    paddingVertical: 15,
-    paddingHorizontal: 18,
+    backgroundColor: light.accent,
+    borderRadius: 12,
+    minHeight: 50,
+    paddingVertical: 14,
+    paddingHorizontal: 22,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  primaryText: { color: light.onAmber, fontSize: 16, fontWeight: '700' },
+  primaryText: { color: '#FFFFFF', fontSize: 16, fontFamily: font.semibold },
   ghost: {
     borderWidth: 1,
-    borderColor: light.line,
+    borderColor: light.ink,
     backgroundColor: light.card,
-    borderRadius: 14,
-    paddingVertical: 14,
+    borderRadius: 12,
+    minHeight: 48,
+    paddingVertical: 13,
     paddingHorizontal: 18,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  ghostText: { color: light.navy, fontSize: 15, fontWeight: '600' },
-  fieldLabel: { color: light.muted, fontSize: 13, marginBottom: 6, fontWeight: '600' },
+  ghostText: { color: light.ink, fontSize: 15, fontFamily: font.semibold },
+  fieldLabel: { color: light.muted, fontSize: 13, marginBottom: 6, fontFamily: font.medium },
   input: {
     backgroundColor: '#fff',
     color: light.ink,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: light.line,
+    borderColor: light.faint,
     paddingVertical: 13,
     paddingHorizontal: 14,
     fontSize: 16,
+    fontFamily: font.regular,
   },
   banner: { borderWidth: 1, borderRadius: 12, padding: 12, marginTop: 14 },
   stepRow: {
@@ -332,33 +352,47 @@ const s = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 8,
   },
-  stepLabel: { color: light.ink, fontSize: 16, fontWeight: '600' },
+  stepLabel: { color: light.ink, fontSize: 16, fontFamily: font.semibold },
   stepBox: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   stepBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: light.line,
+    borderColor: light.faint,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#fff',
   },
-  stepText: { color: light.navy, fontSize: 22, lineHeight: 24 },
-  stepValue: { color: light.ink, fontSize: 18, fontWeight: '700', minWidth: 22, textAlign: 'center' },
+  stepText: { color: light.ink, fontSize: 20, lineHeight: 22, fontFamily: font.regular },
+  stepValue: {
+    color: light.ink,
+    fontSize: 16,
+    fontFamily: font.semibold,
+    minWidth: 22,
+    textAlign: 'center',
+  },
   calHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 8,
   },
-  calNav: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  calNavText: { color: light.navy, fontSize: 26 },
-  calTitle: { color: light.ink, fontSize: 16, fontWeight: '700' },
+  calNav: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: light.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  calNavText: { color: light.ink, fontSize: 20, lineHeight: 22 },
+  calTitle: { color: light.ink, fontSize: 15, fontFamily: font.semibold },
   calRow: { flexDirection: 'row' },
   calGrid: { flexDirection: 'row', flexWrap: 'wrap' },
   calCell: { width: '14.2857%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center' },
-  calDow: { color: light.muted, fontSize: 12, fontWeight: '600' },
+  calDow: { color: light.muted, fontSize: 12, fontFamily: font.medium },
   calDay: {
     width: '86%',
     aspectRatio: 1,
@@ -366,5 +400,5 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  calDayText: { color: light.ink, fontSize: 15 },
+  calDayText: { color: light.ink, fontSize: 15, fontFamily: font.medium },
 });

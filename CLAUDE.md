@@ -15,7 +15,7 @@ Keyless hotel proof of concept: an Expo app (`app/`), a FastAPI backend (`server
 |---|---|
 | Backend tests | `venv/Scripts/python -m pytest -q` (SQLite, no Postgres needed; ~75 s) |
 | One test file | `venv/Scripts/python -m pytest -q server/tests/test_rooms_catalog.py` |
-| App type check | `cd app && npx tsc --noEmit -p .` — **4 errors are the known baseline**; only new ones matter |
+| App type check | `cd app && npx tsc --noEmit -p .` — must show **0 errors** |
 | Backend | `venv/Scripts/python -m uvicorn server.main:app --host 0.0.0.0 --port 8000 --reload` |
 | Migrations | `venv/Scripts/python -m alembic upgrade head`; after editing `server/models.py`: `alembic revision --autogenerate -m "..."` and review the file |
 | Seed the 40 rooms | `venv/Scripts/python -m server.seed_rooms` |

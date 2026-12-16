@@ -34,7 +34,7 @@ Follow CLAUDE.md throughout. One step only: do not start the next one.
 Run what applies, and fix failures before going on:
 
 1. Backend: `venv/Scripts/python -m pytest -q`. All must pass.
-2. App: `cd app && npx tsc --noEmit -p .`. Only the 4 known errors may remain.
+2. App: `cd app && npx tsc --noEmit -p .`. It must show 0 errors.
 3. Real Apaleo, for a server step: call the endpoint on the running backend (`http://localhost:8000`) with the 12–14 Jan 2027 stay and check the numbers make sense. Read-only calls only; ask before creating a reservation.
 4. Browser, for an app step: start a test Expo on port 8082 (see CLAUDE.md), open the screen in the built-in browser, go through the step's flow, check the console for errors, and look at a screenshot once. Then stop the 8082 server and its leftover `node` process. Never touch port 8081.
 
