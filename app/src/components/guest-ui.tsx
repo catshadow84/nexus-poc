@@ -14,9 +14,9 @@ import { font, light } from '@/lib/brand';
 import { MONTHS, nightsBetween, toIso } from '@/lib/dates';
 
 /** Light page for the guest booking flow. Centered and narrow so it also looks right in a browser. */
-export function GScreen({ children }: { children: ReactNode }) {
+export function GScreen({ children, grey = false }: { children: ReactNode; grey?: boolean }) {
   return (
-    <View style={s.root}>
+    <View style={[s.root, grey && { backgroundColor: light.grey }]}>
       <StatusBar style="dark" />
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         {children}

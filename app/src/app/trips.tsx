@@ -6,6 +6,7 @@ import { light } from '@/lib/brand';
 import { groupPin, nightsBetween, prettyDate, prettyMoment } from '@/lib/dates';
 import { heroPhoto } from '@/lib/rooms';
 import { getTrip } from '@/lib/session';
+import { roomLabel } from '@/components/ui';
 import {
   GBanner,
   GCard,
@@ -121,6 +122,27 @@ export default function TripsScreen() {
     }
   }
 
+  function confirmCheckOut() {
+    Alert.alert('Check out now?', 'This ends your stay and takes you to your receipt.', [
+      { text: 'Stay', style: 'cancel' },
+      { text: 'Check out', style: 'destructive', onPress: doCheckOut },
+    ]);
+  }
+
+  async function doCheckOut() {
+    if (!booking) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/bookings/${booking.id}/checkout`, { method: 'POST' });
+      router.push(`/summary?booking_id=${booking.id}`);
+    } catch (e: any) {
+      setError(e.message ?? 'Could not check out. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const arrive = booking?.planned_check_in?.slice(0, 10);
   const depart = booking?.planned_check_out?.slice(0, 10);
   const nights = arrive && depart ? nightsBetween(arrive, depart) : null;
@@ -147,7 +169,7 @@ export default function TripsScreen() {
             {arrive && <Row label="Arrive" value={prettyDate(arrive)} />}
             {depart && <Row label="Depart" value={prettyDate(depart)} />}
             {nights != null && <Row label="Nights" value={String(nights)} />}
-            <Row label="Room" value={booking.room_id.replace(/^room\s*/i, 'Room ')} />
+            <Row label="Room" value={roomLabel(booking.room_id)} />
             {booking.apaleo_reservation_id && (
               <Row label="Reservation" value={booking.apaleo_reservation_id} />
             )}
@@ -181,6 +203,10 @@ export default function TripsScreen() {
                   <PrimaryButton label="Open room controls" onPress={() => router.replace('/')} />
                   <GhostButton label="Room service" onPress={() => router.push('/services')} />
                   <GhostButton label="Talk to NORA" onPress={() => router.push('/nora?from=room')} />
+                  <GhostButton
+                    label={busy ? 'Checking out…' : 'Check out'}
+                    onPress={busy ? () => {} : confirmCheckOut}
+                  />
                 </>
               )}
               {booking.status === 'CHECKED_OUT' && (
