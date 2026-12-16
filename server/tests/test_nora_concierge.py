@@ -105,6 +105,14 @@ async def test_the_prompt_knows_the_hotel_and_today(claude, catalog):
     assert "Never give discounts" in prompt
 
 
+async def test_the_prompt_makes_nora_search_again_for_every_answer_about_rooms(claude, catalog):
+    # Room cards come only from a find_rooms call in the same reply: quoting an
+    # earlier search left the guest with "the cards below" and no cards.
+    prompt = nora_concierge.system_prompt()
+    assert "Call find_rooms again every time you present rooms" in prompt
+    assert 'Never point to cards ("the cards below") unless you called find_rooms' in prompt
+
+
 async def test_each_caller_has_an_hourly_limit(client, claude, catalog, monkeypatch):
     monkeypatch.setenv("NORA_GUEST_MAX_PER_HOUR", "2")
     claude.queue = [text("Hi!"), text("Hi again!")]
