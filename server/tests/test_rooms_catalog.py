@@ -231,11 +231,92 @@ async def test_a_room_that_does_not_fit_is_refused(client, session, catalog, roo
     assert catalog.created == 0
 
 
-async def test_no_room_picked_falls_back_to_the_old_assignment(client, session, catalog):
-    response = await book_room(client, session, None)
-    assert response.status_code == 200, response.text
-    booking = await session.get(Booking, response.json()["id"])
-    assert booking.room_id == "room1"
+async def test_no_room_picked_gets_a_room_of_the_booked_type(client, session, catalog):
+    # A Double rate: 102 (room2) is the Double with devices, so it goes first.
+    first = await book_room(client, session, None, n=1)
+    assert first.status_code == 200, first.text
+    assert (await session.get(Booking, first.json()["id"])).room_id == "room2"
+    # then the lowest free Double
+    second = await book_room(client, session, None, n=2)
+    assert (await session.get(Booking, second.json()["id"])).room_id == "103"
+    # a Suite rate gets a Suite
+    suite = await book_room(client, session, None, rate="STE", n=3)
+    assert (await session.get(Booking, suite.json()["id"])).room_id == "408"
+
+
+async def test_booking_by_type_stops_when_the_type_is_full(client, session, catalog):
+    for n in range(3):  # the three suites
+        assert (await book_room(client, session, None, rate="STE", n=n)).status_code == 200
+    response = await book_room(client, session, None, rate="STE", n=9)
+    assert response.status_code == 409
+    assert "Suite" in response.json()["detail"]
+    assert catalog.created == 3  # the fourth never reached Apaleo
+
+
+# ---------- GET /rooms/types ----------
+
+
+async def get_types(client, **params):
+    query = {"arrival": ARRIVAL.isoformat(), "departure": DEPARTURE.isoformat(), **params}
+    return await client.get("/rooms/types", params=query)
+
+
+async def test_types_list_one_entry_per_type_apaleo_sells(client, catalog):
+    data = (await get_types(client)).json()
+    assert [t["room_type"] for t in data["types"]] == ["Double", "Twin", "Suite"]  # by price
+    by_type = {t["room_type"]: t for t in data["types"]}
+    double = by_type["Double"]
+    assert double["rooms_left"] == 19
+    assert double["price"] == 200.0 and double["currency"] == "EUR"
+    assert [o["rate_plan_id"] for o in double["offers"]] == ["DBL-SAVER", "DBL-FLEX"]
+    assert (double["size_min"], double["size_max"]) == (22, 26)  # corner rooms are bigger
+    assert double["views"] == ["city", "garden", "sea"] and double["max_guests"] == 2
+    assert "minibar" in double["amenities"] and "balcony" in double["some_rooms_have"]
+    assert by_type["Suite"]["rooms_left"] == 3
+    assert data["available"] == 3
+
+
+async def test_types_count_only_rooms_that_match_and_are_free(client, session, catalog):
+    data = (await get_types(client, view="sea", amenity="balcony")).json()
+    # balconies: sea-view rooms on floors 3 and 4 -> Doubles 302-305 and 402-405
+    assert [(t["room_type"], t["rooms_left"]) for t in data["types"]] == [("Double", 8)]
+    assert data["available"] == 3  # before filters
+    assert "garden" in data["options"]["views"]
+
+    guest = Guest(name="Taken", email="taken-ste@example.com")
+    session.add(guest)
+    await session.flush()
+    start = datetime.combine(ARRIVAL, datetime.min.time())
+    session.add(Booking(guest_id=guest.id, room_id="408", status="RESERVED",
+                        planned_check_in=start, planned_check_out=start + timedelta(days=2)))
+    await session.commit()
+    suite = next(t for t in (await get_types(client)).json()["types"] if t["room_type"] == "Suite")
+    assert suite["rooms_left"] == 2
+
+
+async def test_rooms_left_never_exceeds_what_apaleo_has(client, catalog, monkeypatch):
+    original = catalog.get_offers
+
+    async def few_units(*args):
+        offers = await original(*args)
+        for o in offers:
+            if o["unitGroup"]["name"] == "Twin":
+                o["availableUnits"] = 2
+        return offers
+
+    monkeypatch.setattr(catalog, "get_offers", few_units)
+    twin = next(t for t in (await get_types(client)).json()["types"] if t["room_type"] == "Twin")
+    assert twin["rooms_left"] == 2  # 8 free in our catalog, but Apaleo has 2
+
+
+async def test_types_sorting_and_guests(client, catalog):
+    async def order(**params):
+        return [t["room_type"] for t in (await get_types(client, **params)).json()["types"]]
+
+    assert await order(sort="price_desc") == ["Suite", "Twin", "Double"]
+    assert (await order(sort="size_desc"))[0] == "Suite"
+    assert await order(adults=3) == ["Suite"]
+    assert (await get_types(client, sort="cheapest")).status_code == 422
 
 
 # ---------- GET /rooms/catalog/{room_id} ----------

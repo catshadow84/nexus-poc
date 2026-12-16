@@ -1,6 +1,9 @@
 import math
 from .nora import handle_message
-from .rooms import RoomNotBookable, assign_room, check_picked_room, room_catalog
+from .rooms import (
+    RoomNotBookable, assign_room, check_picked_room, has_catalog, pick_room_of_type,
+    room_catalog, room_types,
+)
 from .scenes import apply_scene, list_scenes
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,7 +12,7 @@ from fastapi import Depends
 from .db import get_session, SessionLocal
 from .models import Guest, Booking, Room, ServiceOrder, WebhookEvent
 from .schemas import (
-    GuestCreate, GuestOut, BookingCreate, BookingOut, BookingDetailOut, ChatIn, ApaleoBookingCreate, OfferOut, BookingCreatedOut, CatalogOut, CatalogRoomOut, CatalogSort, OrderIn, GuestUpdate, PreferencesUpdate,
+    GuestCreate, GuestOut, BookingCreate, BookingOut, BookingDetailOut, ChatIn, ApaleoBookingCreate, OfferOut, BookingCreatedOut, CatalogOut, CatalogRoomOut, CatalogSort, RoomTypesOut, TypeSort, OrderIn, GuestUpdate, PreferencesUpdate,
 )
 from .booking_service import (
     get_guest, get_booking, check_in, check_out,
@@ -389,6 +392,31 @@ async def rooms_catalog(
     )
 
 
+@app.get("/rooms/types", response_model=RoomTypesOut)
+async def rooms_by_type(
+    arrival: date,
+    departure: date,
+    adults: int = 2,
+    view: str | None = None,
+    amenity: str | None = None,
+    sort: TypeSort = "price_asc",
+    session: AsyncSession = Depends(get_session),
+):
+    """Free room types for a stay, with prices from Apaleo; the hotel picks the
+    room when the guest books. view and amenity take comma-separated values."""
+    offers = await _offers_for(arrival, departure, adults)
+    return await room_types(
+        session,
+        offers,
+        datetime.combine(arrival, dtime.min),
+        datetime.combine(departure, dtime.min),
+        adults,
+        views=_csv(view),
+        amenities=_csv(amenity),
+        sort=sort,
+    )
+
+
 @app.get("/rooms/catalog/{room_id}", response_model=CatalogRoomOut)
 async def catalog_room(
     room_id: str,
@@ -452,15 +480,23 @@ async def create_apaleo_booking(
     # Pick the room before touching Apaleo, so a full hotel never leaves an orphan reservation.
     arrival_dt = datetime.combine(payload.arrival, dtime.min)
     departure_dt = datetime.combine(payload.departure, dtime.min)
+    room_type = (offer.get("unitGroup") or {}).get("name")
     if payload.room_id:
-        room_type = (offer.get("unitGroup") or {}).get("name")
         try:
             room_id = await check_picked_room(
                 session, payload.room_id, room_type, payload.adults, arrival_dt, departure_dt
             )
         except RoomNotBookable as e:
             raise HTTPException(e.status, str(e))
+    elif room_type and await has_catalog(session):
+        # Booked by type: the hotel gives the guest a free room of that type.
+        room_id = await pick_room_of_type(
+            session, room_type, payload.adults, arrival_dt, departure_dt
+        )
+        if room_id is None:
+            raise HTTPException(409, f"No {room_type} is free for those dates any more")
     else:
+        # No room catalog yet: the old list of assignable rooms.
         room_id = await assign_room(session, arrival_dt, departure_dt)
         if room_id is None:
             raise HTTPException(409, "No room is free for those dates")

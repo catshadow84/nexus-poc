@@ -172,3 +172,119 @@ async def room_catalog(
     ]
     shown.sort(key=_sort_key(sort))
     return {"rooms": shown, "total": len(shown), "available": len(free), "options": options}
+
+
+# ---------- availability by room type ----------
+
+TYPE_SORTS = ("price_asc", "price_desc", "size_desc")
+
+
+def _apaleo_units_left(offers: list[dict]) -> int | None:
+    """Apaleo's own count of units left for a type, if it gave one."""
+    counts = [o["available_units"] for o in offers if o.get("available_units") is not None]
+    return min(counts) if counts else None
+
+
+async def room_types(
+    session: AsyncSession,
+    offers: list[dict],
+    arrival: datetime,
+    departure: datetime,
+    adults: int,
+    views: set[str] | None = None,
+    amenities: set[str] | None = None,
+    sort: str = "price_asc",
+) -> dict:
+    """Free room types for a stay, the way a booking site shows them.
+
+    Built on room_catalog, so "free" means the same thing. A type is shown when
+    at least one of its free rooms matches the filters; `rooms_left` counts those
+    rooms, but never more than Apaleo says it has left. `options` lists the views
+    and amenities among all free rooms, and `available` counts the free types,
+    both before filtering. The hotel picks the actual room at booking time.
+    """
+    everything = await room_catalog(session, offers, arrival, departure, adults)
+    matching = await room_catalog(
+        session, offers, arrival, departure, adults,
+        views=views, amenities=amenities, sort="number_asc",
+    )
+
+    groups: dict[str, list[dict]] = {}
+    for room in matching["rooms"]:
+        groups.setdefault(room["room_type"], []).append(room)
+
+    types = []
+    for room_type, rooms in groups.items():
+        type_offers = rooms[0]["offers"]
+        left = len(rooms)
+        apaleo_left = _apaleo_units_left(type_offers)
+        if apaleo_left is not None:
+            left = min(left, apaleo_left)
+        if left <= 0:
+            continue
+        sizes = [r["size_m2"] for r in rooms]
+        common = set(rooms[0]["amenities"]).intersection(*(r["amenities"] for r in rooms[1:]))
+        some = {a for r in rooms for a in r["amenities"]} - common
+        types.append({
+            "room_type": room_type,
+            "rooms_left": left,
+            "beds": rooms[0]["beds"],
+            "max_guests": max(r["max_guests"] for r in rooms),
+            "size_min": min(sizes),
+            "size_max": max(sizes),
+            "views": sorted({r["view"] for r in rooms}),
+            # in every room of this type, keeping the seed's order
+            "amenities": [a for a in rooms[0]["amenities"] if a in common],
+            "some_rooms_have": sorted(some),  # e.g. balcony on the upper floors
+            "photo_key": rooms[0]["photo_key"],
+            "price": rooms[0]["price"],
+            "currency": rooms[0]["currency"],
+            "offers": type_offers,
+        })
+
+    if sort == "price_desc":
+        types.sort(key=lambda t: (-t["price"], t["room_type"]))
+    elif sort == "size_desc":
+        types.sort(key=lambda t: (-t["size_max"], t["price"]))
+    else:
+        types.sort(key=lambda t: (t["price"], t["room_type"]))
+
+    free_types = {r["room_type"] for r in everything["rooms"]}
+    return {
+        "types": types,
+        "total": len(types),
+        "available": len(free_types),
+        "options": {
+            "views": everything["options"]["views"],
+            "amenities": everything["options"]["amenities"],
+        },
+    }
+
+
+async def pick_room_of_type(
+    session: AsyncSession,
+    room_type: str,
+    adults: int,
+    arrival: datetime,
+    departure: datetime,
+) -> str | None:
+    """The room the hotel gives a guest who booked a type, or None if none is free.
+
+    Rooms with (simulated) devices go first, so a demo guest lands where the
+    in-room controls work; then the lowest room number.
+    """
+    busy = await busy_rooms(session, arrival, departure)
+    result = await session.execute(
+        select(Room)
+        .where(Room.room_type == room_type, Room.max_guests >= adults)
+        .order_by(Room.has_devices.desc(), Room.number)
+    )
+    for room in result.scalars():
+        if room.id not in busy:
+            return room.id
+    return None
+
+
+async def has_catalog(session: AsyncSession) -> bool:
+    """True once the rooms table has been seeded."""
+    return (await session.execute(select(Room.id).limit(1))).first() is not None
