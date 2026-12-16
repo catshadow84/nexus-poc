@@ -5,7 +5,7 @@ import os
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import Booking, RoomStatus
+from .models import Booking, Room, RoomStatus
 from .timeutil import utcnow
 
 CLEAN_STATES = ("dirty", "cleaning", "clean", "inspected")
@@ -19,8 +19,19 @@ def hotel_rooms() -> list[str]:
     return [r.strip() for r in raw.split(",") if r.strip()]
 
 
+def room_order(room_id: str) -> tuple[int, str]:
+    """Sort rooms by number: room1/room2 are rooms 101/102, then 103, 104 ..."""
+    number = {"room1": "101", "room2": "102"}.get(room_id, room_id)
+    return (int(number), "") if number.isdigit() else (10**6, room_id)
+
+
 async def known_rooms(session: AsyncSession) -> set[str]:
-    """Configured rooms plus any room that already has a status or a booking."""
+    """The hotel's rooms: the room catalog once it is seeded. Without a catalog
+    (an empty database), the configured rooms plus any room that already has a
+    status or a booking."""
+    catalog = set((await session.execute(select(Room.id))).scalars())
+    if catalog:
+        return catalog
     rooms = set(hotel_rooms())
     rooms.update((await session.execute(select(RoomStatus.room_id))).scalars())
     rooms.update((await session.execute(select(Booking.room_id).distinct())).scalars())
