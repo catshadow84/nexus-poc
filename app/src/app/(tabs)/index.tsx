@@ -75,7 +75,7 @@ export default function HomeScreen() {
   const [connected, setConnected] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const [bookingId, setBookingId] = useState<string | null>(null);
-  const [roomId, setRoomId] = useState<'room1' | 'room2'>('room1');
+  const [roomId, setRoomId] = useState<string>('room1');
   const [notice, setNotice] = useState<string | null>(null);
   const [doorPin, setDoorPin] = useState<string | null>(null);
   const [doorPinUntil, setDoorPinUntil] = useState<string | null>(null);
@@ -87,31 +87,38 @@ export default function HomeScreen() {
     setGuestName(null);
     setBookingId(null);
 
-    api<RoomState>(`/rooms/${roomId}/state`)
-      .then((s) => {
-        if (!cancelled) setState(s);
-      })
-      .catch((e) => {
-        console.warn('initial fetch failed', e.message);
-        if (e.status === 401) router.replace('/search');
-      });
+    let ws: WebSocket | null = null;
 
-    const ws = new WebSocket(`${WS_URL}?room_id=${roomId}`);
-    wsRef.current = ws;
-    ws.onopen = () => {
-      setConnected(true);
-      getToken().then((t) => ws.send(JSON.stringify({ type: 'auth', token: t ?? '' })));
-    };
-    ws.onclose = () => setConnected(false);
-    ws.onerror = () => setConnected(false);
-    ws.onmessage = (e) => {
-      try {
-        const msg = JSON.parse(e.data);
-        if (msg.type === 'state') setState(msg.data);
-      } catch (err) {
-        console.warn('bad ws message', err);
-      }
-    };
+    // Only once we know this is a room the caller may see: a guest's own room
+    // (which may not be roomId yet), or the room staff picked.
+    function connect() {
+      api<RoomState>(`/rooms/${roomId}/state`)
+        .then((s) => {
+          if (!cancelled) setState(s);
+        })
+        .catch((e) => {
+          console.warn('initial fetch failed', e.message);
+          if (e.status === 401) router.replace('/search');
+        });
+
+      const socket = new WebSocket(`${WS_URL}?room_id=${roomId}`);
+      ws = socket;
+      wsRef.current = socket;
+      socket.onopen = () => {
+        setConnected(true);
+        getToken().then((t) => socket.send(JSON.stringify({ type: 'auth', token: t ?? '' })));
+      };
+      socket.onclose = () => setConnected(false);
+      socket.onerror = () => setConnected(false);
+      socket.onmessage = (e) => {
+        try {
+          const msg = JSON.parse(e.data);
+          if (msg.type === 'state') setState(msg.data);
+        } catch (err) {
+          console.warn('bad ws message', err);
+        }
+      };
+    }
 
     (async () => {
       const token = await getToken();
@@ -135,7 +142,11 @@ export default function HomeScreen() {
             router.replace('/bookings');
             return;
           }
-          setRoomId(b.room_id);
+          if (b.room_id !== roomId) {
+            setRoomId(b.room_id); // this effect runs again for the right room
+            return;
+          }
+          connect();
           setBookingId(b.id);
           setDoorPin(b.door_pin ?? null);
           setDoorPinUntil(b.door_pin_expires ?? null);
@@ -144,6 +155,7 @@ export default function HomeScreen() {
         } else {
           // staff: look up whoever is in this room
           setIsGuest(false);
+          connect();
           const b = await api(`/bookings/active?room_id=${roomId}`);
           if (b && b.id && !cancelled) {
             setBookingId(b.id);
@@ -158,7 +170,7 @@ export default function HomeScreen() {
 
     return () => {
       cancelled = true;
-      ws.close();
+      ws?.close();
     };
   }, [roomId]);
 
@@ -224,10 +236,20 @@ export default function HomeScreen() {
     }
   }
 
+  // Guests go back to their bookings (and the tab bar: Explore, NORA, Profile);
+  // staff to their home screen.
+  async function goBack() {
+    if (isGuest || (await getTrip())) {
+      router.replace('/bookings');
+      return;
+    }
+    router.replace((await getStaff()) ? '/staff-home' : '/staff');
+  }
+
   if (!state || !state.devices) {
     return (
       <Screen>
-        <Header title="Connecting…" subtitle="Reaching your room" />
+        <Header title="Connecting…" subtitle="Reaching your room" onBack={goBack} />
       </Screen>
     );
   }
@@ -248,13 +270,7 @@ export default function HomeScreen() {
       <Header
         title={isGuest ? (first ? `Welcome, ${first}` : 'Your room') : 'Room controls'}
         subtitle={roomLabel(roomId)}
-        onBack={
-          isGuest
-            ? undefined
-            : async () => {
-                router.replace((await getStaff()) ? '/staff-home' : '/staff');
-              }
-        }
+        onBack={goBack}
       />
 
       <View style={layout.row}>
