@@ -1,3 +1,4 @@
+import { prettyDate } from '@/lib/dates';
 import type { ImageSourcePropType } from 'react-native';
 
 // Demo photos (free Pexels images). Replace the files in assets/rooms with the
@@ -138,4 +139,20 @@ export function viewsLabel(views: string[]): string {
     .slice(0, -1)
     .join(', ');
   return `${list} or ${names[names.length - 1].toLowerCase()} view`;
+}
+
+/**
+ * A rate's cancellation rule for people: "Free cancellation until Thu 14 Jan, 05:00" when the
+ * rate has a free period, otherwise Apaleo's own words ("No free cancellation.").
+ * The time is the hotel's clock time, as Apaleo gives it.
+ */
+export function cancellationLine(
+  rule: string | null | undefined,
+  feeFrom: string | null | undefined,
+): { free: boolean; text: string } {
+  const free = !!rule && /^free cancellation/i.test(rule.trim()); // not "No free …"
+  if (free && feeFrom) {
+    return { free, text: `Free cancellation until ${prettyDate(feeFrom.slice(0, 10))}, ${feeFrom.slice(11, 16)}` };
+  }
+  return { free, text: rule || 'The cancellation rules are in your confirmation email.' };
 }
