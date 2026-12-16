@@ -1,6 +1,6 @@
 import math
 from .nora import handle_message
-from . import hotel, nora_concierge
+from . import dashboard, hotel, nora_concierge
 from .rooms import (
     RoomNotBookable, assign_room, check_picked_room, has_catalog, pick_room_of_type,
     room_catalog, room_types,
@@ -767,6 +767,17 @@ async def staff_overview(
         "in_house": [_booking_row(b, g) for b, g in in_house.all()],
         "departures": [_booking_row(b, g) for b, g in departures.all()],
     }
+
+
+@app.get("/staff/today")
+async def staff_today(
+    day: date | None = None,
+    _: Principal = Depends(require_role("front_desk")),
+    session: AsyncSession = Depends(get_session),
+):
+    """The front desk dashboard: today's arrivals and departures, in house, tonight's
+    occupancy, rooms to clean and open issues. day defaults to the hotel's own date."""
+    return await dashboard.today(session, day or hotel.local_now().date())
 
 
 @app.get("/staff/search")
