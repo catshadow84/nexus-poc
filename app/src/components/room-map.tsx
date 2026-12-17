@@ -48,7 +48,7 @@ export function lensFor(role: StaffRole): Lens {
   return 'bookings';
 }
 
-type Look = { label: string; short: string; color: string };
+export type Look = { label: string; short: string; color: string };
 
 export const STATUS: Record<Status, Look> = {
   occupied: { label: 'Checked in', short: 'In', color: brand.info },
@@ -83,7 +83,7 @@ export function legend(lens: Lens): Look[] {
 }
 
 /** "#12805C" → a light tint of it for a tile's background. */
-function tint(hex: string) {
+export function tint(hex: string) {
   return `${hex}22`;
 }
 
@@ -375,7 +375,7 @@ export function RoomSheet({
   );
 }
 
-function Pill({ look: l }: { look: Look }) {
+export function Pill({ look: l }: { look: Look }) {
   return (
     <View style={[styles.pill, { backgroundColor: tint(l.color), borderColor: l.color }]}>
       <Text style={[styles.pillText, { color: brand.text }]}>{l.label}</Text>

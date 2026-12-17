@@ -3,45 +3,57 @@ import { Text, View } from 'react-native';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { api } from '@/lib/api';
 import { brand } from '@/lib/brand';
+import { prettyDate } from '@/lib/dates';
 import { getStaff, type StaffRole } from '@/lib/session';
-import { Banner, Button, Card, Chip, Header, Screen, ago, layout, roomLabel, text } from '@/components/ui';
+import { Banner, Button, Header, Screen, ago } from '@/components/ui';
+import {
+  CLEAN,
+  Legend,
+  Pill,
+  RoomMap,
+  RoomSheet,
+  type Cell,
+  type Clean,
+  type Grid,
+} from '@/components/room-map';
+import { Empty, Section, StatRow, StatTile, WorkRow, ops } from '@/components/ops-ui';
 
-type CleanState = 'dirty' | 'cleaning' | 'clean' | 'inspected';
-type Room = {
-  room_id: string;
-  occupied: boolean;
-  clean_state: CleanState;
-  updated_at: string | null;
-  updated_by: string | null;
-  open_issues: number;
-};
-type Data = { rooms: Room[]; summary: Record<CleanState, number> };
+/** Who last touched each room, from GET /housekeeping/rooms. */
+type Touch = { room_id: string; updated_at: string | null; updated_by: string | null };
 
-const LABEL: Record<CleanState, string> = {
-  dirty: 'Dirty',
-  cleaning: 'Cleaning',
-  clean: 'Clean',
-  inspected: 'Inspected',
-};
-const TONE: Record<CleanState, 'danger' | 'warn' | 'ok' | 'info'> = {
-  dirty: 'danger',
-  cleaning: 'warn',
-  clean: 'ok',
-  inspected: 'info',
-};
-const ORDER: Record<CleanState, number> = { dirty: 0, cleaning: 1, clean: 2, inspected: 3 };
-const STATES: CleanState[] = ['dirty', 'cleaning', 'clean', 'inspected'];
+type Filter = 'todo' | Clean;
+const STATES: Clean[] = ['dirty', 'cleaning', 'clean', 'inspected'];
+
+/** What the guest situation means for cleaning, most urgent first. */
+function situation(c: Cell): { rank: number; text: string } {
+  if (c.status === 'arriving' || c.status === 'booked') {
+    return { rank: 0, text: 'Guest arriving today: clean this first' };
+  }
+  if (c.status === 'occupied' && c.departing) {
+    return { rank: 2, text: 'Guest leaves today: clean after checkout' };
+  }
+  if (c.status === 'occupied') return { rank: 3, text: 'Guest in: service when they are out' };
+  if (c.status === 'departed') return { rank: 1, text: 'Guest checked out today: free to clean' };
+  return { rank: 1, text: 'Empty: free to clean' };
+}
 
 export default function HousekeepingScreen() {
-  const [data, setData] = useState<Data | null>(null);
+  const [grid, setGrid] = useState<Grid | null>(null);
+  const [touch, setTouch] = useState<Record<string, Touch>>({});
   const [role, setRole] = useState<StaffRole | null>(null);
-  const [filter, setFilter] = useState<CleanState | 'all'>('all');
+  const [filter, setFilter] = useState<Filter>('todo');
+  const [open, setOpen] = useState<Cell | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyRoom, setBusyRoom] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      setData(await api<Data>('/housekeeping/rooms'));
+      const [g, hk] = await Promise.all([
+        api<Grid>('/staff/rooms'),
+        api<{ rooms: Touch[] }>('/housekeeping/rooms'),
+      ]);
+      setGrid(g);
+      setTouch(Object.fromEntries(hk.rooms.map((r) => [r.room_id, r])));
       setError(null);
     } catch (e: any) {
       if (e.status === 401) {
@@ -61,7 +73,7 @@ export default function HousekeepingScreen() {
     }, [load]),
   );
 
-  async function changeState(roomId: string, state: CleanState) {
+  async function changeState(roomId: string, state: Clean) {
     setBusyRoom(roomId);
     setError(null);
     try {
@@ -75,78 +87,135 @@ export default function HousekeepingScreen() {
   }
 
   const supervisor = role === 'front_desk' || role === 'manager';
-  const choices = supervisor ? STATES : (['cleaning', 'clean'] as CleanState[]);
-  const rooms = (data?.rooms ?? [])
-    .filter((r) => filter === 'all' || r.clean_state === filter)
-    .sort((a, b) => ORDER[a.clean_state] - ORDER[b.clean_state] || a.room_id.localeCompare(b.room_id));
+  const cells = grid ? grid.floors.flatMap((f) => f.rooms) : [];
+  const count = (s: Clean) => cells.filter((c) => c.clean_state === s).length;
+  const rooms = cells
+    .filter((c) =>
+      filter === 'todo' ? c.clean_state === 'dirty' || c.clean_state === 'cleaning' : c.clean_state === filter,
+    )
+    .sort(
+      (a, b) =>
+        situation(a).rank - situation(b).rank ||
+        (a.clean_state === 'cleaning' ? 0 : 1) - (b.clean_state === 'cleaning' ? 0 : 1) ||
+        a.number.localeCompare(b.number),
+    );
+  const listTitle = filter === 'todo' ? 'To do' : CLEAN[filter].label;
 
   return (
     <Screen>
       <Header
         title="Housekeeping"
-        subtitle="Rooms update every 15 seconds."
-        onBack={() => router.replace('/staff-home')}
+        subtitle={grid ? `Today, ${prettyDate(grid.day)} · updates every 15 seconds` : undefined}
+        onBack={() => (router.canGoBack() ? router.back() : router.replace('/staff-home'))}
       />
 
-      {data && (
-        <View style={layout.row}>
-          <Chip label={`All ${data.rooms.length}`} selected={filter === 'all'} onPress={() => setFilter('all')} />
-          {STATES.map((s) => (
-            <Chip
-              key={s}
-              label={`${LABEL[s]} ${data.summary[s] ?? 0}`}
-              tone={TONE[s]}
-              selected={filter === s}
-              onPress={() => setFilter(filter === s ? 'all' : s)}
-            />
-          ))}
-        </View>
-      )}
-
       {error && <Banner text={error} />}
-      {!data && !error && <Text style={{ color: brand.muted, marginTop: 16 }}>Loading rooms…</Text>}
-      {data && rooms.length === 0 && <Text style={{ color: brand.muted, marginTop: 16 }}>No rooms in this view.</Text>}
+      {!grid && !error && <Text style={{ color: brand.muted }}>Loading rooms…</Text>}
 
-      {rooms.map((room) => (
-        <Card key={room.room_id}>
-          <View style={layout.rowSpread}>
-            <Text style={text.strong}>{roomLabel(room.room_id)}</Text>
-            <View style={layout.row}>
-              {room.occupied && <Chip label="Occupied" tone="info" />}
-              {room.open_issues > 0 && (
-                <Chip label={`${room.open_issues} issue${room.open_issues > 1 ? 's' : ''}`} tone="danger" />
-              )}
-              <Chip label={LABEL[room.clean_state]} tone={TONE[room.clean_state]} selected />
+      {grid && (
+        <>
+          <StatRow>
+            {STATES.map((s) => (
+              <StatTile
+                key={s}
+                n={count(s)}
+                label={CLEAN[s].label}
+                color={CLEAN[s].color}
+                selected={filter === s}
+                onPress={() => setFilter(filter === s ? 'todo' : s)}
+              />
+            ))}
+          </StatRow>
+
+          <View style={ops.panel}>
+            <View style={[ops.top, { marginBottom: 10 }]}>
+              <Text style={ops.title}>Floors</Text>
+              <Text style={ops.sub}>Tap a room for details</Text>
+            </View>
+            <RoomMap grid={grid} lens="cleaning" compact onOpen={setOpen} />
+            <View style={{ marginTop: 10 }}>
+              <Legend lens="cleaning" />
             </View>
           </View>
-          {room.updated_at && (
-            <Text style={text.muted}>
-              Updated {ago(room.updated_at)}
-              {room.updated_by ? ` by ${room.updated_by}` : ''}
-            </Text>
+
+          <Section
+            title={listTitle}
+            note={filter === 'todo' ? `${rooms.length} room${rooms.length === 1 ? '' : 's'}` : 'Tap the tile again for To do'}
+          />
+          {rooms.length === 0 && (
+            <Empty text={filter === 'todo' ? 'Every room is clean. Nice work.' : 'No rooms in this state.'} />
           )}
-          <View style={[layout.row, layout.gap]}>
-            {choices
-              .filter((s) => s !== room.clean_state)
-              .map((s) => (
-                <Button
-                  key={s}
-                  small
-                  kind={s === 'clean' || s === 'inspected' ? 'primary' : 'ghost'}
-                  label={s === 'cleaning' ? 'Start cleaning' : `Mark ${LABEL[s].toLowerCase()}`}
-                  disabled={busyRoom === room.room_id}
-                  onPress={() => changeState(room.room_id, s)}
-                />
-              ))}
-            <Button
-              small
-              kind="ghost"
-              label="Report issue"
-              onPress={() => router.push(`/maintenance?room_id=${room.room_id}` as Href)}
-            />
-          </View>
-        </Card>
-      ))}
+
+          {rooms.map((c) => {
+            const t = touch[c.room_id];
+            const busy = busyRoom === c.room_id;
+            return (
+              <WorkRow key={c.room_id} color={CLEAN[c.clean_state].color}>
+                <View style={ops.top}>
+                  <Text style={ops.title}>
+                    Room {c.number} <Text style={ops.sub}>· {c.room_type}</Text>
+                  </Text>
+                  <Pill look={CLEAN[c.clean_state]} />
+                </View>
+                <Text style={ops.note}>{situation(c).text}</Text>
+                {(t?.updated_at || c.open_issues > 0) && (
+                  <Text style={ops.sub}>
+                    {t?.updated_at ? `Updated ${ago(t.updated_at)}${t.updated_by ? ` by ${t.updated_by}` : ''}` : ''}
+                    {t?.updated_at && c.open_issues > 0 ? ' · ' : ''}
+                    {c.open_issues > 0
+                      ? `⚠ ${c.open_issues} open issue${c.open_issues > 1 ? 's' : ''}`
+                      : ''}
+                  </Text>
+                )}
+                <View style={ops.actions}>
+                  {c.clean_state === 'dirty' && (
+                    <Button
+                      small
+                      kind="ghost"
+                      label="Start cleaning"
+                      disabled={busy}
+                      onPress={() => changeState(c.room_id, 'cleaning')}
+                    />
+                  )}
+                  {(c.clean_state === 'dirty' || c.clean_state === 'cleaning') && (
+                    <Button
+                      small
+                      label="Mark clean"
+                      disabled={busy}
+                      onPress={() => changeState(c.room_id, 'clean')}
+                    />
+                  )}
+                  {supervisor && c.clean_state === 'clean' && (
+                    <Button
+                      small
+                      label="Mark inspected"
+                      disabled={busy}
+                      onPress={() => changeState(c.room_id, 'inspected')}
+                    />
+                  )}
+                  {supervisor && c.clean_state !== 'dirty' && (
+                    <Button
+                      small
+                      kind="ghost"
+                      label="Mark dirty"
+                      disabled={busy}
+                      onPress={() => changeState(c.room_id, 'dirty')}
+                    />
+                  )}
+                  <Button
+                    small
+                    kind="ghost"
+                    label="Report issue"
+                    onPress={() => router.push(`/maintenance?room_id=${c.room_id}` as Href)}
+                  />
+                </View>
+              </WorkRow>
+            );
+          })}
+        </>
+      )}
+
+      {role && <RoomSheet c={open} role={role} onClose={() => setOpen(null)} onChanged={load} />}
     </Screen>
   );
 }
