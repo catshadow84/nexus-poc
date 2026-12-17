@@ -166,7 +166,13 @@ export default function ReservationScreen() {
         {b.orders.length === 0 && <Line label="Extras" value="None" />}
         <View style={styles.totalRow}>
           <Text style={styles.totalLabel}>{void_ ? 'Was quoted' : 'Total'}</Text>
-          <Text style={styles.totalValue}>{money((stay + b.extras_cents) / 100, cur)}</Text>
+          <Text style={styles.totalValue}>
+            {b.total_cents == null
+              ? b.extras_cents
+                ? `${money(b.extras_cents / 100, cur)} + room`
+                : 'Not known'
+              : money((stay + b.extras_cents) / 100, cur)}
+          </Text>
         </View>
       </Section>
 

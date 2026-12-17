@@ -11,7 +11,7 @@ from datetime import date, datetime, time as dtime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .booking_service import CHECKED_IN, CHECKED_OUT, RESERVED
+from .booking_service import CANCELED, CHECKED_IN, CHECKED_OUT, NO_SHOW, RESERVED
 from .models import Booking, Guest, Issue, Room, RoomStatus
 from .ops import known_rooms, room_order
 
@@ -127,10 +127,12 @@ def _short(b: Booking, g: Guest) -> dict:
 async def room_grid(session: AsyncSession, day: date) -> dict:
     """Every catalog room by floor, with what is happening in it today.
 
-    status is one of:
+    status is one of (the first that applies):
       occupied  a guest is checked in
       arriving  a reservation starts today and the guest has not checked in yet
       booked    a reservation covers tonight but did not start today (a late arrival)
+      departed  a guest checked out today; the room is open again
+      canceled  the reservation for tonight was canceled (or a no-show); open again
       free      nobody tonight
     departing is set for an occupied room whose guest leaves today, and
     next_arrival for a free room's next reservation.
@@ -155,6 +157,29 @@ async def room_grid(session: AsyncSession, day: date) -> dict:
             .order_by(Booking.planned_check_in)
         )
     ).all()
+    # Stays that ended today: checked out today, or canceled for tonight.
+    ended = (
+        await session.execute(
+            select(Booking, Guest)
+            .join(Guest, Guest.id == Booking.guest_id)
+            .where(
+                ((Booking.status == CHECKED_OUT)
+                 & (
+                     ((Booking.actual_check_out >= start) & (Booking.actual_check_out < end))
+                     | ((Booking.planned_check_out >= start) & (Booking.planned_check_out < end))
+                 ))
+                | (Booking.status.in_([CANCELED, NO_SHOW])
+                   & (Booking.planned_check_in < end)
+                   & (Booking.planned_check_out > start))
+            )
+            .order_by(Booking.created_at.desc())
+        )
+    ).all()
+    departed: dict[str, tuple[Booking, Guest]] = {}
+    canceled: dict[str, tuple[Booking, Guest]] = {}
+    for b, g in ended:
+        (departed if b.status == CHECKED_OUT else canceled).setdefault(b.room_id, (b, g))
+
     in_house: dict[str, tuple[Booking, Guest]] = {}
     tonight: dict[str, tuple[Booking, Guest]] = {}
     upcoming: dict[str, tuple[Booking, Guest]] = {}
@@ -177,7 +202,10 @@ async def room_grid(session: AsyncSession, day: date) -> dict:
         ).all()
     )
 
-    summary = {"occupied": 0, "arriving": 0, "booked": 0, "free": 0, "departing": 0}
+    summary = {
+        "occupied": 0, "arriving": 0, "booked": 0, "departed": 0, "canceled": 0, "free": 0,
+        "departing": 0,
+    }
     floors: dict[int, list[dict]] = {}
     for room in rooms:
         cell = {
@@ -200,7 +228,15 @@ async def room_grid(session: AsyncSession, day: date) -> dict:
             b, g = tonight[room.id]
             cell["status"] = "arriving" if b.planned_check_in >= start else "booked"
             cell["guest"] = _short(b, g)
-        if cell["status"] == "free" and room.id in upcoming:
+        elif room.id in departed:
+            b, g = departed[room.id]
+            cell["status"] = "departed"
+            cell["guest"] = _short(b, g)
+        elif room.id in canceled:
+            b, g = canceled[room.id]
+            cell["status"] = "canceled"
+            cell["guest"] = _short(b, g)
+        if cell["status"] in ("free", "departed", "canceled") and room.id in upcoming:
             b, _ = upcoming[room.id]
             cell["next_arrival"] = b.planned_check_in.date().isoformat()
         summary[cell["status"]] += 1

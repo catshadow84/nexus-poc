@@ -783,12 +783,18 @@ async def staff_today(
 @app.get("/staff/rooms")
 async def staff_rooms(
     day: date | None = None,
-    _: Principal = Depends(require_role("front_desk")),
+    principal: Principal = Depends(require_role("front_desk", "housekeeping", "maintenance")),
     session: AsyncSession = Depends(get_session),
 ):
-    """The room grid: every catalog room by floor, with who is in it today, its
-    cleaning state and open issues. day defaults to the hotel's own date."""
-    return await dashboard.room_grid(session, day or hotel.local_now().date())
+    """The room grid: every catalog room by floor, with what is happening in it
+    today, its cleaning state and open issues. day defaults to the hotel's own date.
+    Every staff role sees the grid; only the front desk and managers see guests."""
+    grid = await dashboard.room_grid(session, day or hotel.local_now().date())
+    if not has_role(principal, "front_desk"):
+        for floor in grid["floors"]:
+            for cell in floor["rooms"]:
+                cell["guest"] = None
+    return grid
 
 
 @app.get("/staff/bookings")
