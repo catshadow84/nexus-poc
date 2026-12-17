@@ -6,6 +6,17 @@ import { brand, font, ROLE_LABEL } from '@/lib/brand';
 import { prettyDate } from '@/lib/dates';
 import { clearToken, getStaff, type StaffRole, type StaffSession } from '@/lib/session';
 import { Banner, Button, Chip, Header, Screen, layout, roomLabel } from '@/components/ui';
+import {
+  counts,
+  Legend as MapLegend,
+  LENSES,
+  lensFor,
+  RoomMap,
+  RoomSheet,
+  type Cell,
+  type Grid,
+  type Lens,
+} from '@/components/room-map';
 
 type Item = { title: string; text: string; href: string };
 
@@ -20,8 +31,8 @@ const TEAM: Item = { title: 'Team', text: 'Staff accounts and roles', href: '/te
 
 const MENU: Record<StaffRole, Item[]> = {
   front_desk: [FRONT, BOOKINGS, GRID, ROOMS, ISSUES, CONTROLS],
-  housekeeping: [ROOMS, ISSUES],
-  maintenance: [ISSUES, CONTROLS],
+  housekeeping: [ROOMS, GRID, ISSUES],
+  maintenance: [ISSUES, GRID, CONTROLS],
   manager: [FRONT, BOOKINGS, GRID, ROOMS, ISSUES, CONTROLS, ENERGY, TEAM],
 };
 
@@ -105,6 +116,8 @@ export default function StaffHomeScreen() {
           {today && <Dashboard t={today} onRefresh={load} />}
         </>
       )}
+
+      <RoomsPanel role={staff.role} />
 
       <Text style={styles.section}>{sees(staff.role) ? 'Go to' : 'Your work'}</Text>
       <View style={styles.grid}>
@@ -207,6 +220,82 @@ function Dashboard({ t, onRefresh }: { t: Today; onRefresh: () => void }) {
       <View style={{ alignSelf: 'flex-start' }}>
         <Button small kind="ghost" label="Refresh" onPress={onRefresh} />
       </View>
+    </View>
+  );
+}
+
+/** Every room by floor, coloured for this role's work (managers can switch). */
+function RoomsPanel({ role }: { role: StaffRole }) {
+  const [grid, setGrid] = useState<Grid | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [lens, setLens] = useState<Lens>(lensFor(role));
+  const [open, setOpen] = useState<Cell | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setGrid(await api<Grid>('/staff/rooms'));
+      setError(null);
+    } catch (e: any) {
+      setError(e.message ?? 'Could not load the rooms.');
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+      const timer = setInterval(load, 30000);
+      return () => clearInterval(timer);
+    }, [load]),
+  );
+
+  const manager = role === 'manager';
+  const title =
+    lens === 'cleaning' ? 'Rooms · cleaning' : lens === 'issues' ? 'Rooms · issues' : 'Rooms · tonight';
+
+  return (
+    <View style={[styles.panel, { marginTop: 14 }]}>
+      <View style={styles.panelHead}>
+        <Text style={[styles.panelTitle, { marginBottom: 0 }]}>{title}</Text>
+        <Pressable onPress={() => router.push('/room-grid')} accessibilityRole="link">
+          <Text style={styles.link}>Full view ›</Text>
+        </Pressable>
+      </View>
+
+      {manager && (
+        <View style={styles.lenses}>
+          {LENSES.map((l) => (
+            <Chip
+              key={l.key}
+              label={l.label}
+              tone="info"
+              selected={lens === l.key}
+              onPress={() => setLens(l.key)}
+            />
+          ))}
+        </View>
+      )}
+
+      {error && <Banner text={error} />}
+      {!grid && !error && <Text style={styles.statNote}>Loading rooms…</Text>}
+      {grid && (
+        <>
+          <View style={styles.countRow}>
+            {counts(grid, lens)
+              .filter((x) => x.n > 0)
+              .map((x) => (
+                <Text key={x.look.label} style={styles.countText}>
+                  <Text style={{ color: x.look.color, fontFamily: font.heading }}>{x.n}</Text>{' '}
+                  {x.look.label}
+                </Text>
+              ))}
+          </View>
+          <RoomMap grid={grid} lens={lens} compact showExtras={manager} onOpen={setOpen} />
+          <View style={{ marginTop: 12 }}>
+            <MapLegend lens={lens} extras={manager} />
+          </View>
+        </>
+      )}
+      <RoomSheet c={open} role={role} onClose={() => setOpen(null)} onChanged={load} />
     </View>
   );
 }
@@ -325,6 +414,15 @@ const styles = StyleSheet.create({
   },
   personName: { color: brand.text, fontSize: 15, fontFamily: font.semibold },
   link: { color: brand.info, fontSize: 14, fontFamily: font.semibold },
+  panelHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  lenses: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
+  countRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 4, marginBottom: 12 },
+  countText: { color: brand.muted, fontSize: 13, fontFamily: font.regular },
   section: { color: brand.text, fontSize: 18, fontFamily: font.heading, marginTop: 18, marginBottom: 10 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   tile: {

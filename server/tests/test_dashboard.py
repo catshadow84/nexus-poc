@@ -140,7 +140,10 @@ async def test_the_grid_has_every_catalog_room_by_floor(client, session):
     assert [c["number"] for c in first[:3]] == ["101", "102", "103"]
     assert first[0]["room_id"] == "room1"
     assert all(c["status"] == "free" and c["clean_state"] == "clean" for c in cells.values())
-    assert body["summary"] == {"occupied": 0, "arriving": 0, "booked": 0, "free": 40, "departing": 0}
+    assert body["summary"] == {
+        "occupied": 0, "arriving": 0, "booked": 0, "departed": 0, "canceled": 0, "free": 40,
+        "departing": 0,
+    }
 
 
 async def test_the_grid_shows_who_is_in_each_room(client, session, stay):
@@ -150,8 +153,10 @@ async def test_the_grid_shows_who_is_in_each_room(client, session, stay):
     coming = await stay("105", 0, 2)
     late = await stay("106", -1, 1)  # reserved since yesterday, not here yet
     await stay("107", 3, 5)  # later
-    await stay("108", 0, 2, "CANCELED")
-    await stay("109", -3, 0, "CHECKED_OUT")
+    dropped = await stay("108", 0, 2, "CANCELED")
+    gone = await stay("109", -3, 0, "CHECKED_OUT")
+    await stay("110", -5, -2, "CHECKED_OUT")  # left days ago
+    await stay("201", 3, 5, "CANCELED")  # canceled, but not for tonight
     body, cells = await grid(client)
 
     assert cells["103"]["status"] == "occupied" and not cells["103"]["departing"]
@@ -163,10 +168,15 @@ async def test_the_grid_shows_who_is_in_each_room(client, session, stay):
     assert cells["106"]["status"] == "booked"
     assert cells["106"]["guest"]["booking_id"] == late.id
     assert cells["107"]["status"] == "free" and cells["107"]["next_arrival"] == "2027-01-15"
-    assert cells["108"]["status"] == "free" and cells["108"]["guest"] is None
-    assert cells["109"]["status"] == "free"
+    assert cells["108"]["status"] == "canceled"
+    assert cells["108"]["guest"]["booking_id"] == dropped.id
+    assert cells["109"]["status"] == "departed"
+    assert cells["109"]["guest"]["booking_id"] == gone.id
+    assert cells["110"]["status"] == "free" and cells["110"]["guest"] is None
+    assert cells["201"]["status"] == "free"
     assert body["summary"] == {
-        "occupied": 2, "arriving": 1, "booked": 1, "free": 36, "departing": 1,
+        "occupied": 2, "arriving": 1, "booked": 1, "departed": 1, "canceled": 1, "free": 34,
+        "departing": 1,
     }
 
 
@@ -201,3 +211,39 @@ async def test_guests_cannot_see_the_grid(client, session, make_booking):
     await session.commit()
     r = await client.get("/staff/rooms", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 403
+
+
+async def test_a_new_booking_wins_over_one_that_ended_today(client, session, stay):
+    await seed_rooms(session)
+    await stay("103", -2, 0, "CHECKED_OUT")
+    coming = await stay("103", 0, 2)
+    _, cells = await grid(client)
+    assert cells["103"]["status"] == "arriving"
+    assert cells["103"]["guest"]["booking_id"] == coming.id
+
+
+async def test_an_open_room_shows_its_next_arrival(client, session, stay):
+    await seed_rooms(session)
+    await stay("103", -2, 0, "CHECKED_OUT")
+    await stay("103", 4, 6)
+    _, cells = await grid(client)
+    assert cells["103"]["status"] == "departed"
+    assert cells["103"]["next_arrival"] == "2027-01-16"
+
+
+@pytest.mark.parametrize("role", ["housekeeping", "maintenance"])
+async def test_other_roles_see_the_grid_without_guests(client, session, stay, role):
+    from server.staff import create_staff
+
+    await seed_rooms(session)
+    await stay("103", -1, 1, "CHECKED_IN")
+    await create_staff(session, f"{role}-x", "X", role, "a long enough password")
+    login = await client.post(
+        "/staff/login", json={"username": f"{role}-x", "password": "a long enough password"}
+    )
+    headers = {"Authorization": f"Bearer {login.json()['token']}"}
+    r = await client.get(f"/staff/rooms?day={DAY.isoformat()}", headers=headers)
+    assert r.status_code == 200
+    cells = {c["room_id"]: c for f in r.json()["floors"] for c in f["rooms"]}
+    assert cells["103"]["status"] == "occupied"
+    assert cells["103"]["guest"] is None
