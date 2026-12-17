@@ -17,6 +17,7 @@ import {
   type Grid,
 } from '@/components/room-map';
 import { Empty, Section, StatRow, StatTile, WorkRow, ops } from '@/components/ops-ui';
+import { StaffBell } from '@/components/staff-bell';
 
 /** Who last touched each room, from GET /housekeeping/rooms. */
 type Touch = { room_id: string; updated_at: string | null; updated_by: string | null };
@@ -105,6 +106,7 @@ export default function HousekeepingScreen() {
     <Screen>
       <Header
         title="Housekeeping"
+        right={<StaffBell />}
         subtitle={grid ? `Today, ${prettyDate(grid.day)} · updates every 15 seconds` : undefined}
         onBack={() => (router.canGoBack() ? router.back() : router.replace('/staff-home'))}
       />

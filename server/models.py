@@ -174,3 +174,28 @@ class Room(Base):
     amenities: Mapped[list] = mapped_column(JSON, default=list)
     photo_key: Mapped[str | None] = mapped_column(String, nullable=True)
     has_devices: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class StaffNotification(Base):
+    """An alert for one staff role: a room needs cleaning, an issue was reported."""
+
+    __tablename__ = "staff_notifications"
+
+    id: Mapped[str] = mapped_column(
+        String, primary_key=True, default=lambda: str(uuid4())
+    )
+    role: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String, nullable=False)  # cleaning | issue
+    room_id: Mapped[str] = mapped_column(String, nullable=False)
+    title: Mapped[str] = mapped_column(String, nullable=False)
+    body: Mapped[str] = mapped_column(String, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class StaffNotificationSeen(Base):
+    """When a staff member last opened their notifications: newer ones are unread."""
+
+    __tablename__ = "staff_notification_seen"
+
+    staff_id: Mapped[str] = mapped_column(ForeignKey("staff_users.id"), primary_key=True)
+    seen_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

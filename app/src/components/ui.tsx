@@ -46,10 +46,13 @@ export function Header({
   title,
   subtitle,
   onBack,
+  right,
 }: {
   title: string;
   subtitle?: string;
   onBack?: () => void;
+  /** something to show top right, such as the staff alerts bell */
+  right?: ReactNode;
 }) {
   return (
     <View style={s.header}>
@@ -63,6 +66,7 @@ export function Header({
       )}
       <Text style={s.title}>{title}</Text>
       {subtitle ? <Text style={s.subtitle}>{subtitle}</Text> : null}
+      {right ? <View style={s.headerRight}>{right}</View> : null}
     </View>
   );
 }
@@ -203,6 +207,7 @@ const s = StyleSheet.create({
     alignSelf: 'center',
   },
   header: { marginBottom: 20 },
+  headerRight: { position: 'absolute', top: -4, right: 0 },
   wordmark: { color: brand.text, fontSize: 22, fontWeight: '800', letterSpacing: 1 },
   back: { paddingVertical: 8, alignSelf: 'flex-start' },
   backText: { color: brand.muted, fontSize: 15 },

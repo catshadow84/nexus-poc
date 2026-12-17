@@ -8,6 +8,7 @@ import { getStaff, type StaffRole } from '@/lib/session';
 import { Banner, Button, Chip, Field, Header, Screen, ago } from '@/components/ui';
 import { Legend, Pill, RoomMap, type Cell, type Grid, type Look } from '@/components/room-map';
 import { Empty, Section, StatRow, StatTile, WorkRow, ops } from '@/components/ops-ui';
+import { StaffBell } from '@/components/staff-bell';
 
 type IssueStatus = 'open' | 'in_progress' | 'resolved';
 type Issue = {
@@ -175,6 +176,7 @@ export default function MaintenanceScreen() {
     <Screen>
       <Header
         title="Maintenance"
+        right={<StaffBell />}
         subtitle={grid ? `Today, ${prettyDate(grid.day)} · updates every 15 seconds` : undefined}
         onBack={() => (router.canGoBack() ? router.back() : router.replace('/staff-home'))}
       />

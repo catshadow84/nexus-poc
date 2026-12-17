@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .models import Booking, Room, RoomStatus
+from .notifications import notify_needs_cleaning
 from .timeutil import utcnow
 
 CLEAN_STATES = ("dirty", "cleaning", "clean", "inspected")
@@ -41,11 +42,14 @@ async def known_rooms(session: AsyncSession) -> set[str]:
 async def set_room_state(
     session: AsyncSession, room_id: str, state: str, by: str | None
 ) -> RoomStatus:
-    """Create or update a room's cleaning state. The caller commits."""
+    """Create or update a room's cleaning state. The caller commits.
+    A room that newly needs cleaning sends housekeeping an alert."""
     row = await session.get(RoomStatus, room_id)
     if row is None:
         row = RoomStatus(room_id=room_id)
         session.add(row)
+    if state == "dirty" and row.clean_state != "dirty":
+        notify_needs_cleaning(session, room_id, by)
     row.clean_state = state
     row.updated_at = utcnow()
     row.updated_by = by
