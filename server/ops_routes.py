@@ -11,6 +11,7 @@ from .auth import Principal, has_role, require_role
 from .booking_service import CHECKED_IN
 from .db import get_session
 from .models import Booking, Issue, RoomStatus, StaffUser
+from .notifications import for_staff, mark_seen, notify_issue
 from .ops import CLEAN_STATES, ISSUE_STATES, known_rooms, room_order, set_room_state
 from .timeutil import utcnow
 
@@ -154,6 +155,7 @@ async def report_issue(
         updated_by=name,
     )
     session.add(issue)
+    notify_issue(session, issue.room_id, issue.title, name)
     await session.commit()
     return issue_out(issue)
 
@@ -168,9 +170,31 @@ async def update_issue(
     issue = await session.get(Issue, issue_id)
     if issue is None:
         raise HTTPException(404, "issue not found")
+    reopened = issue.status == "resolved" and payload.status == "open"
     issue.status = payload.status
     issue.updated_at = utcnow()
     issue.updated_by = await actor_name(session, principal)
+    if reopened:
+        notify_issue(session, issue.room_id, issue.title, issue.updated_by, reopened=True)
     issue.resolved_at = utcnow() if payload.status == "resolved" else None
     await session.commit()
     return issue_out(issue)
+
+@router.get("/staff/notifications")
+async def staff_notifications(
+    principal: Principal = Depends(require_role("front_desk", "housekeeping", "maintenance")),
+    session: AsyncSession = Depends(get_session),
+):
+    """This person's alerts from the last 7 days, newest first. Housekeeping gets
+    rooms that need cleaning, maintenance gets issues, managers get both."""
+    return await for_staff(session, principal)
+
+
+@router.post("/staff/notifications/seen", status_code=204)
+async def staff_notifications_seen(
+    principal: Principal = Depends(require_role("front_desk", "housekeeping", "maintenance")),
+    session: AsyncSession = Depends(get_session),
+):
+    """Mark every alert up to now as read."""
+    await mark_seen(session, principal)
+    await session.commit()

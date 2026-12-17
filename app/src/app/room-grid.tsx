@@ -16,6 +16,7 @@ import {
   type Grid,
   type Lens,
 } from '@/components/room-map';
+import { StaffBell } from '@/components/staff-bell';
 
 type Filter = 'all' | 'occupied' | 'arriving' | 'departing' | 'open' | 'dirty' | 'issues';
 
@@ -96,6 +97,7 @@ export default function RoomGridScreen() {
     <Screen>
       <Header
         title="Rooms"
+        right={<StaffBell />}
         subtitle={grid ? `Today, ${prettyDate(grid.day)} · updates every 30 seconds` : undefined}
         onBack={() => (router.canGoBack() ? router.back() : router.replace('/staff-home'))}
       />

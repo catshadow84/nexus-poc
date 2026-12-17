@@ -17,6 +17,7 @@ import {
   type Grid,
   type Lens,
 } from '@/components/room-map';
+import { StaffBell } from '@/components/staff-bell';
 
 type Item = { title: string; text: string; href: string };
 
@@ -107,7 +108,7 @@ export default function StaffHomeScreen() {
 
   return (
     <Screen>
-      <Header title={`Hi, ${first}`} subtitle={subtitle} />
+      <Header title={`Hi, ${first}`} subtitle={subtitle} right={<StaffBell />} />
 
       {sees(staff.role) && (
         <>
