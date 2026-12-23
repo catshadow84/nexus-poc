@@ -45,17 +45,18 @@ export default function NoraScreen() {
   const scrollRef = useRef<ScrollView>(null);
 
   useEffect(() => {
-    // Opened from a room: whoever is in it. From the tab: the guest's own trip, if any
-    // (the server answers for that booking whatever room_id the app sends).
+    // A guest: their own trip (the server answers for that booking whatever room_id the app
+    // sends). Staff opening it from a room: whoever is in that room.
     type B = { id?: string; guest_id?: string; status?: string } | null;
-    const lookup: Promise<B> = params.room_id
-      ? api<B>(`/bookings/active?room_id=${roomId}`)
-      : getTrip().then((trip) => (trip ? api<B>(`/bookings/${trip.bookingId}`) : null));
+    const lookup: Promise<B> = getTrip().then((trip) => {
+      if (trip) return api<B>(`/bookings/${trip.bookingId}`);
+      return params.room_id ? api<B>(`/bookings/active?room_id=${roomId}`) : null;
+    });
     lookup
       .then(async (b) => {
         if (!b || !b.id || !b.guest_id) return;
         setBookingId(b.id);
-        const inStay = b.status === 'CHECKED_IN' || !!params.room_id;
+        const inStay = b.status === 'CHECKED_IN';
         setStaying(inStay);
         const g = await api<{ name: string }>(`/guests/${b.guest_id}`);
         setGuestName(g.name);

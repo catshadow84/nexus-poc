@@ -41,7 +41,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
   }, [path]);
 
   // Staff open room controls and bills on pages guests also use.
-  const guest = GUEST_PAGES.includes(path) && !controls && !(staff && ['/', '/summary'].includes(path));
+  const guest = GUEST_PAGES.includes(path) && !controls && !(staff && ['/', '/summary', '/services', '/nora'].includes(path));
 
   return (
     <div className="site">

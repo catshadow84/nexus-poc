@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { api } from '@/lib/api';
 import { light } from '@/lib/brand';
+import { DEFAULTS, withDefaults, type Prefs } from '@/lib/prefs';
 import { getTrip } from '@/lib/session';
 import {
   GBanner,
@@ -12,20 +13,6 @@ import {
   Stepper,
   TopBar,
 } from '@/components/guest-ui';
-
-type Prefs = {
-  light: { power: 'on' | 'off'; brightness: number; color: 'warm' | 'neutral' | 'cool' };
-  central_ac: { target_c: number; mode: 'cool' | 'eco' | 'auto' };
-  curtain: { open_pct: number };
-  bose: { power: 'on' | 'off'; volume: number; playing: boolean };
-};
-
-const DEFAULTS: Prefs = {
-  light: { power: 'on', brightness: 60, color: 'warm' },
-  central_ac: { target_c: 22, mode: 'cool' },
-  curtain: { open_pct: 50 },
-  bose: { power: 'off', volume: 20, playing: false },
-};
 
 // Choose how the room should feel. It is applied automatically when you check in.
 export default function PrepareRoomScreen() {
@@ -46,12 +33,7 @@ export default function PrepareRoomScreen() {
       try {
         const g = await api<{ preferences: Partial<Prefs> }>(`/guests/${trip.guestId}`);
         const p = g.preferences ?? {};
-        setPrefs({
-          light: { ...DEFAULTS.light, ...(p.light ?? {}) },
-          central_ac: { ...DEFAULTS.central_ac, ...(p.central_ac ?? {}) },
-          curtain: { ...DEFAULTS.curtain, ...(p.curtain ?? {}) },
-          bose: { ...DEFAULTS.bose, ...(p.bose ?? {}) },
-        });
+        setPrefs(withDefaults(p));
       } catch (e: any) {
         setError(e.message ?? 'Could not load your settings');
       }
