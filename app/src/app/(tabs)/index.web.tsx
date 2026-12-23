@@ -1,8 +1,10 @@
-import { useState, type ReactNode } from 'react';
-import { useLocalSearchParams, usePathname } from 'expo-router';
+import { useEffect, useState, type ReactNode } from 'react';
+import { router, useLocalSearchParams, usePathname } from 'expo-router';
 import Head from 'expo-router/head';
+import { api } from '@/lib/api';
 import { groupPin, prettyMoment } from '@/lib/dates';
 import { useRoom } from '@/lib/use-room';
+import type { Grid } from '@/components/room-map';
 import { roomLabel } from '@/components/ui';
 import { Confirm } from '@/site/confirm';
 import { Choice, Range, Switch } from '@/site/controls';
@@ -21,6 +23,15 @@ export default function RoomControlsPage() {
   const r = useRoom(params);
   const [asking, setAsking] = useState(false);
   const devices = r.state?.devices;
+  const [rooms, setRooms] = useState<{ room_id: string; number: string }[]>([]);
+  const staff = !!params.controls;
+
+  useEffect(() => {
+    if (!staff) return;
+    api<Grid>('/staff/rooms')
+      .then((g) => setRooms(g.floors.flatMap((f) => f.rooms)))
+      .catch(() => {}); // the room itself still works without the list
+  }, [staff]);
 
   const title = focused && (
     <Head>
@@ -91,6 +102,18 @@ export default function RoomControlsPage() {
         <p className="room-line">
           {r.isGuest ? `${roomLabel(r.roomId)} at NEXUS Beirut` : `Guest: ${r.guestName ?? 'none checked in'}`}
         </p>
+        {rooms.length > 0 && (
+          <label className="desk-pick room-pick">
+            Go to room
+            <select value={r.roomId} onChange={(e) => router.setParams({ room: e.target.value })}>
+              {rooms.map((c) => (
+                <option key={c.room_id} value={c.room_id}>
+                  {c.number}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {!r.connected && (
           <p className="note" role="status">
             The live connection to the room was lost, so what you see may be out of date. Reload the page to

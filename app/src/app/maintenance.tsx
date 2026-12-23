@@ -6,50 +6,17 @@ import { brand, font } from '@/lib/brand';
 import { prettyDate } from '@/lib/dates';
 import { getStaff, type StaffRole } from '@/lib/session';
 import { Banner, Button, Chip, Field, Header, Screen, ago } from '@/components/ui';
-import { Legend, Pill, RoomMap, type Cell, type Grid, type Look } from '@/components/room-map';
+import { Legend, Pill, RoomMap, type Cell, type Grid } from '@/components/room-map';
 import { Empty, Section, StatRow, StatTile, WorkRow, ops } from '@/components/ops-ui';
 import { StaffBell } from '@/components/staff-bell';
-
-type IssueStatus = 'open' | 'in_progress' | 'resolved';
-type Issue = {
-  id: string;
-  room_id: string;
-  title: string;
-  details: string;
-  status: IssueStatus;
-  reported_by: string | null;
-  updated_by: string | null;
-  created_at: string;
-  updated_at: string;
-  resolved_at: string | null;
-};
-
-const LOOK: Record<IssueStatus, Look> = {
-  open: { label: 'Open', short: 'Open', color: brand.danger },
-  in_progress: { label: 'In progress', short: 'Working', color: brand.amber },
-  resolved: { label: 'Resolved', short: 'Done', color: brand.ok },
-};
-const STATUSES: IssueStatus[] = ['open', 'in_progress', 'resolved'];
-const NEXT: Record<IssueStatus, { status: IssueStatus; label: string; primary?: boolean }[]> = {
-  open: [
-    { status: 'in_progress', label: 'Start work' },
-    { status: 'resolved', label: 'Resolve', primary: true },
-  ],
-  in_progress: [
-    { status: 'resolved', label: 'Resolve', primary: true },
-    { status: 'open', label: 'Back to open' },
-  ],
-  resolved: [{ status: 'open', label: 'Reopen' }],
-};
-/** Common problems, one tap to fill in the title. */
-const QUICK = [
-  'AC not cooling',
-  'Water leak',
-  'Light not working',
-  'Door lock problem',
-  'TV or speaker not working',
-  'Blocked drain',
-];
+import {
+  ISSUE_LOOK as LOOK,
+  ISSUE_NEXT as NEXT,
+  ISSUE_STATUSES as STATUSES,
+  QUICK_ISSUES as QUICK,
+  type Issue,
+  type IssueStatus,
+} from '@/lib/staff-work';
 
 type Filter = 'todo' | IssueStatus;
 

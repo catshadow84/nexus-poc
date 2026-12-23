@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,7 +10,13 @@ import {
   View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { brand } from '@/lib/brand';
+import { brand, light } from '@/lib/brand';
+
+// The website uses one accent for every main button, staff pages included.
+const main =
+  Platform.OS === 'web'
+    ? { bg: light.accent, ink: light.onAmber }
+    : { bg: brand.amber, ink: brand.onAmber };
 
 /** "5 min ago" for a time the server sent (naive UTC, no Z at the end). */
 export function ago(iso?: string | null): string {
@@ -108,7 +115,7 @@ export function Button({
         style={[
           s.buttonText,
           small && { fontSize: 13 },
-          kind === 'primary' && { color: brand.onAmber },
+          kind === 'primary' && { color: main.ink },
           kind === 'danger' && { color: brand.danger },
         ]}
       >
@@ -230,7 +237,7 @@ const s = StyleSheet.create({
     borderColor: 'transparent',
   },
   buttonSmall: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10 },
-  buttonPrimary: { backgroundColor: brand.amber },
+  buttonPrimary: { backgroundColor: main.bg },
   buttonGhost: { borderColor: brand.border, backgroundColor: brand.surfaceSoft },
   buttonDanger: { borderColor: brand.danger },
   buttonText: { color: brand.text, fontWeight: '600', fontSize: 15 },
