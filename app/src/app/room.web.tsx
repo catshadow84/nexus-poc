@@ -127,17 +127,12 @@ export default function RoomPage() {
     router.push({
       pathname: '/reserve',
       params: {
+        room_type: name,
+        rate_plan_id: chosen.rate_plan_id,
         arrival,
         departure,
-        nights: String(nights),
         adults: String(adults),
-        rate_plan_id: chosen.rate_plan_id,
-        room_type: name,
-        rate_plan: chosen.rate_plan ?? 'Standard rate',
         total: String(chosen.total_amount),
-        currency: chosen.currency,
-        cancellation: chosen.cancellation ?? '',
-        cancellation_fee_from: chosen.cancellation_fee_from ?? '',
       },
     });
   }
