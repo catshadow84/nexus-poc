@@ -42,15 +42,21 @@ def _unauthorized(message: str) -> HTTPException:
     return HTTPException(401, message, headers={"WWW-Authenticate": "Bearer"})
 
 
-async def issue_guest_token(session: AsyncSession, booking: Booking) -> str:
-    """Create a token for a booking and revoke its older ones. The caller commits."""
+async def issue_guest_token(
+    session: AsyncSession, booking: Booking, revoke_older: bool = True
+) -> str:
+    """Create a token for a booking and revoke its older ones. The caller commits.
+
+    revoke_older=False adds another device and leaves the guest's others signed in.
+    """
     await session.flush()  # makes sure a new booking already has its id
-    await session.execute(
-        update(AccessToken)
-        .where(AccessToken.booking_id == booking.id)
-        .where(AccessToken.revoked_at.is_(None))
-        .values(revoked_at=utcnow())
-    )
+    if revoke_older:
+        await session.execute(
+            update(AccessToken)
+            .where(AccessToken.booking_id == booking.id)
+            .where(AccessToken.revoked_at.is_(None))
+            .values(revoked_at=utcnow())
+        )
     token = secrets.token_urlsafe(32)
     session.add(
         AccessToken(

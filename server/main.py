@@ -1,4 +1,5 @@
 import math
+from .find_booking import TooManyTries, find_booking
 from .nora import handle_message
 from . import bookings_list, dashboard, hotel, nora_concierge
 from .rooms import (
@@ -13,7 +14,7 @@ from fastapi import Depends
 from .db import get_session, SessionLocal
 from .models import Guest, Booking, Room, ServiceOrder, WebhookEvent
 from .schemas import (
-    GuestCreate, GuestOut, BookingCreate, BookingOut, BookingDetailOut, ChatIn, ApaleoBookingCreate, OfferOut, BookingCreatedOut, CatalogOut, CatalogRoomOut, CatalogSort, RoomTypesOut, TypeSort, OrderIn, GuestUpdate, PreferencesUpdate,
+    GuestCreate, GuestOut, BookingCreate, BookingOut, BookingDetailOut, ChatIn, ApaleoBookingCreate, FindBookingIn, OfferOut, BookingCreatedOut, CatalogOut, CatalogRoomOut, CatalogSort, RoomTypesOut, TypeSort, OrderIn, GuestUpdate, PreferencesUpdate,
 )
 from .booking_service import (
     get_guest, get_booking, check_in, check_out,
@@ -677,6 +678,27 @@ async def do_check_out(
     except ValueError as e:
         raise HTTPException(400, str(e))
     return {"ok": True, "booking_id": b.id, "status": b.status, **result}
+
+
+@app.post("/bookings/find", response_model=BookingCreatedOut)
+async def open_booking_elsewhere(
+    payload: FindBookingIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+):
+    """Open a booking on another device with its number and the guest's email."""
+    caller = request.client.host if request.client else "unknown"
+    try:
+        booking = await find_booking(session, payload.reference, payload.email, caller)
+    except TooManyTries:
+        raise HTTPException(429, "Too many tries. Please wait an hour or ask the hotel.")
+    if booking is None:
+        raise HTTPException(404, "No booking matches that number and email.")
+    token = await issue_guest_token(session, booking, revoke_older=False)
+    await session.commit()
+    return BookingCreatedOut(
+        **BookingOut.model_validate(booking).model_dump(), guest_token=token
+    )
 
 
 @app.post("/bookings/{booking_id}/token")

@@ -4,9 +4,10 @@ import { router, useFocusEffect } from 'expo-router';
 import { api } from '@/lib/api';
 import { light } from '@/lib/brand';
 import { nightsBetween, prettyDate } from '@/lib/dates';
+import { findBooking } from '@/lib/find-booking';
 import { heroPhoto } from '@/lib/rooms';
 import { getTrips, removeTrip, selectTrip, type StoredTrip } from '@/lib/session';
-import { GCard, GScreen, PrimaryButton, TopBar } from '@/components/guest-ui';
+import { GBanner, GCard, GField, GScreen, PrimaryButton, TopBar } from '@/components/guest-ui';
 
 type Booking = {
   id: string;
@@ -145,7 +146,63 @@ export default function BookingsScreen() {
           ))}
         </View>
       )}
+
+      {items !== null && <FindBooking />}
     </GScreen>
+  );
+}
+
+/** For a stay booked on the website or another phone. */
+function FindBooking() {
+  const [reference, setReference] = useState('');
+  const [email, setEmail] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function find() {
+    setBusy(true);
+    setError(null);
+    try {
+      await findBooking(reference, email);
+      setReference('');
+      setEmail('');
+      router.push('/trips');
+    } catch (e: any) {
+      setError(e.message ?? 'Could not look for your booking. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View style={{ marginTop: 22 }}>
+      <Text style={styles.section}>Find my booking</Text>
+      <GCard>
+        <Text style={styles.muted}>For a stay you booked on the website or another phone.</Text>
+        <GField
+          label="Booking number"
+          value={reference}
+          onChangeText={setReference}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          maxLength={64}
+        />
+        <GField
+          label="Email used for the booking"
+          value={email}
+          onChangeText={setEmail}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
+          autoComplete="email"
+          textContentType="emailAddress"
+        />
+        {error && <GBanner text={error} />}
+        <View style={{ marginTop: 14 }}>
+          <PrimaryButton label={busy ? 'Looking…' : 'Find booking'} onPress={find} disabled={busy} />
+        </View>
+      </GCard>
+    </View>
   );
 }
 

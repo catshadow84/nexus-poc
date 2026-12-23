@@ -97,7 +97,7 @@ export function GField({ label, ...props }: { label: string } & TextInputProps) 
   return (
     <View style={{ marginTop: 14 }}>
       <Text style={s.fieldLabel}>{label}</Text>
-      <TextInput placeholderTextColor="#8FA0B1" {...props} style={s.input} />
+      <TextInput accessibilityLabel={label} placeholderTextColor="#8FA0B1" {...props} style={s.input} />
     </View>
   );
 }
