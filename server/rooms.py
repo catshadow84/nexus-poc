@@ -267,9 +267,12 @@ async def pick_room_of_type(
     adults: int,
     arrival: datetime,
     departure: datetime,
+    views: set[str] | None = None,
+    amenities: set[str] | None = None,
 ) -> str | None:
     """The room the hotel gives a guest who booked a type, or None if none is free:
-    the lowest free room number of that type that fits the guests."""
+    the lowest free room number of that type that fits the guests and has what they
+    asked for (one of the views, all of the amenities; same meaning as in room_types)."""
     busy = await busy_rooms(session, arrival, departure)
     result = await session.execute(
         select(Room)
@@ -277,8 +280,11 @@ async def pick_room_of_type(
         .order_by(Room.number)
     )
     for room in result.scalars():
-        if room.id not in busy:
-            return room.id
+        if room.id in busy or (views and room.view not in views):
+            continue
+        if amenities and not amenities.issubset(room.amenities or []):
+            continue
+        return room.id
     return None
 
 

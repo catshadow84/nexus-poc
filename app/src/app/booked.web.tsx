@@ -30,6 +30,7 @@ export default function BookedPage() {
     rate_plan?: string;
     adults?: string;
     cancellation?: string;
+    wish?: string;
   }>();
   const [booking, setBooking] = useState<Booking | null>(null);
   const [guest, setGuest] = useState<{ name: string; email: string } | null>(null);
@@ -70,6 +71,7 @@ export default function BookedPage() {
     ? ([
         ['Booking number', booking.apaleo_booking_id],
         ['Your room', [p.room_type, roomLabel(booking.room_id)].filter(Boolean).join(', ')],
+        ['You asked for', p.wish],
         ['Check-in', booking.planned_check_in && prettyDate(booking.planned_check_in.slice(0, 10))],
         ['Checkout', booking.planned_check_out && prettyDate(booking.planned_check_out.slice(0, 10))],
         ['Guests', p.adults && plural(Number(p.adults) || 1, 'adult')],

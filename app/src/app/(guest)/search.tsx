@@ -14,7 +14,7 @@ import { router } from 'expo-router';
 import { APALEO_TIMEOUT_MS, api } from '@/lib/api';
 import { font, light } from '@/lib/brand';
 import { addDays, money, nightsBetween, prettyDate, toIso } from '@/lib/dates';
-import { RoomType, allPhotos, catalogPhoto, sizeRange, viewsLabel } from '@/lib/rooms';
+import { allPhotos, catalogPhoto, RoomType, sizeRange, viewsLabel, wishParams } from '@/lib/rooms';
 import { getItem, setItem } from '@/lib/storage';
 import { hasSeenWelcome } from '@/lib/session';
 import { GBanner, GScreen, Wordmark } from '@/components/guest-ui';
@@ -178,6 +178,7 @@ export default function SearchScreen() {
         departure: searched.end,
         nights: String(searched.nights),
         adults: String(searched.adults),
+        ...wishParams(filters),
       },
     });
   }

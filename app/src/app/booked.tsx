@@ -23,6 +23,7 @@ export default function BookedScreen() {
     name: string;
     email: string;
     cancellation?: string;
+    wish?: string;
   }>();
   const insets = useSafeAreaInsets();
   const adults = Number(p.adults) || 1;
@@ -47,6 +48,7 @@ export default function BookedScreen() {
           <View style={styles.card}>
             {p.reference ? <Line label="Booking number" value={p.reference} strong /> : null}
             <Line label="Your room" value={`${p.room_type} · ${roomLabel(p.room_id)}`} strong />
+            {p.wish ? <Line label="You asked for" value={p.wish} /> : null}
             <Line label="Check-in" value={prettyDate(p.arrival)} />
             <Line label="Checkout" value={prettyDate(p.departure)} />
             <Line label="Guests" value={`${adults} adult${adults === 1 ? '' : 's'}`} />

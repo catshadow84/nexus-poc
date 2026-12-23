@@ -217,6 +217,7 @@
 .done-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 28px; }
 .home .done-cols .know { margin-top: 24px; }
 .home .text-link { color: var(--accent); text-decoration: underline; }
+.home button.text-link { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
 
 /* my trips, one trip, profile */
 .home .trips-cta { margin-top: 24px; }

@@ -10,6 +10,10 @@ import {
   catalogPhoto,
   sizeRange,
   viewsLabel,
+  wishFrom,
+  wishLabel,
+  wishParams,
+  wishQuery,
   type Hotel,
   type Offer,
   type RoomType,
@@ -58,7 +62,11 @@ export default function RoomPage() {
     arrival?: string;
     departure?: string;
     adults?: string;
+    view?: string; // what the guest filtered on
+    amenity?: string;
   }>();
+  const wish = wishLabel(p);
+  const wishes = wishQuery(p);
   const name = p.room_type ?? '';
   const arrival = p.arrival ?? '';
   const departure = p.departure ?? '';
@@ -85,7 +93,7 @@ export default function RoomPage() {
     setError(null);
     setPicked(null); // no Reserve with the price of other dates
     api<{ types: RoomType[] }>(
-      `/rooms/types?arrival=${arrival}&departure=${departure}&adults=${adults}&sort=price_asc`,
+      `/rooms/types?arrival=${arrival}&departure=${departure}&adults=${adults}&sort=price_asc${wishes}`,
       { timeoutMs: APALEO_TIMEOUT_MS },
     )
       .then((r) => {
@@ -101,7 +109,7 @@ export default function RoomPage() {
     return () => {
       alive = false;
     };
-  }, [valid, name, arrival, departure, adults, tries]);
+  }, [valid, name, arrival, departure, adults, wishes, tries]);
 
   useEffect(() => {
     api<Hotel>('/hotel')
@@ -122,6 +130,10 @@ export default function RoomPage() {
     });
   }
 
+  function dropWish() {
+    router.setParams({ view: undefined, amenity: undefined });
+  }
+
   function reserve() {
     if (!ready || !chosen) return;
     router.push({
@@ -133,6 +145,7 @@ export default function RoomPage() {
         departure,
         adults: String(adults),
         total: String(chosen.total_amount),
+        ...wishParams(wishFrom(p)),
       },
     });
   }
@@ -201,10 +214,17 @@ export default function RoomPage() {
         <div className="room-cols">
           <div className="room-main">
             {gone && (
-              <p className="note" role="status">
-                No {name} is free for these dates and guests. Change your dates, or look at the other
-                rooms.
-              </p>
+              <div className="note" role="status">
+                <p>
+                  No {name} {wish && `with your wishes (${wish}) `}is free for these dates and guests.
+                  Change your dates, or look at the other rooms.
+                </p>
+                {wish && (
+                  <button type="button" className="pill" onClick={dropWish}>
+                    See any {name}
+                  </button>
+                )}
+              </div>
             )}
             {error && (
               <div className="note" role="alert">
@@ -298,6 +318,14 @@ export default function RoomPage() {
               <p className="book-few">Only {current.rooms_left} left for your dates</p>
             )}
             <StaySearch auto stay={stay} onSearch={changeStay} />
+            {wish && !gone && (
+              <p className="book-note">
+                You asked for: {wish}. Your room will have it.{' '}
+                <button type="button" className="text-link" onClick={dropWish}>
+                  Any {name} is fine
+                </button>
+              </p>
+            )}
             {ready && (
               <dl className="book-sum">
                 <div>

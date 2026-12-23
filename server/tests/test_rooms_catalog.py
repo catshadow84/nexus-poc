@@ -194,7 +194,7 @@ async def test_bad_requests(client, catalog):
 # ---------- POST /bookings/apaleo with a picked room ----------
 
 
-async def book_room(client, session, room_id, rate="DBL-SAVER", adults=2, n=1):
+async def book_room(client, session, room_id, rate="DBL-SAVER", adults=2, n=1, **wish):
     guest = Guest(name=f"Guest {n}", email=f"pick{n}@example.com")
     session.add(guest)
     await session.commit()
@@ -204,6 +204,7 @@ async def book_room(client, session, room_id, rate="DBL-SAVER", adults=2, n=1):
         "departure": DEPARTURE.isoformat(),
         "adults": adults,
         "rate_plan_id": rate,
+        **wish,
     }
     if room_id is not None:
         body["room_id"] = room_id
@@ -264,6 +265,41 @@ async def test_booking_by_type_stops_when_the_type_is_full(client, session, cata
     assert response.status_code == 409
     assert "Suite" in response.json()["detail"]
     assert catalog.created == 3  # the fourth never reached Apaleo
+
+
+async def booked_room(session, response):
+    assert response.status_code == 200, response.text
+    booking = await session.get(Booking, response.json()["id"])
+    return await session.get(Room, booking.room_id)
+
+
+async def test_the_room_given_has_the_view_and_balcony_asked_for(client, session, catalog):
+    sea = await booked_room(session, await book_room(client, session, None, n=1, views=["sea"]))
+    assert (sea.room_type, sea.view) == ("Double", "sea")
+    balcony = await booked_room(
+        session, await book_room(client, session, None, n=2, amenities=["balcony"])
+    )
+    assert balcony.room_type == "Double" and "balcony" in balcony.amenities
+    both = await booked_room(
+        session,
+        await book_room(client, session, None, n=3, views=["sea", "city"], amenities=["balcony"]),
+    )
+    assert both.view in ("sea", "city") and "balcony" in both.amenities
+    assert len({sea.id, balcony.id, both.id}) == 3
+
+
+async def test_a_wish_that_cannot_be_met_is_refused_before_apaleo(client, session, catalog):
+    found = (await get_types(client, view="sea", amenity="balcony")).json()["types"]
+    [left] = [t["rooms_left"] for t in found if t["room_type"] == "Double"]
+    wish = {"views": ["sea"], "amenities": ["balcony"]}
+    for n in range(left):  # every one the search counted can be booked
+        assert (await book_room(client, session, None, n=n, **wish)).status_code == 200
+    response = await book_room(client, session, None, n=99, **wish)
+    assert response.status_code == 409
+    assert "Double with what you asked for" in response.json()["detail"]
+    assert catalog.created == left
+    # other Doubles are still free for guests without that wish
+    assert (await book_room(client, session, None, n=100)).status_code == 200
 
 
 # ---------- GET /rooms/types ----------

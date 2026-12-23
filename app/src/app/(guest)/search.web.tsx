@@ -9,6 +9,7 @@ import {
   heroPhoto,
   sizeRange,
   viewsLabel,
+  wishParams,
   type Hotel,
   type RoomType,
 } from '@/lib/rooms';
@@ -46,7 +47,7 @@ const FACTS: [string, string][] = [
   ['accessibility', 'Accessibility'],
 ];
 
-function RoomCard({ type: t, stay }: { type: RoomType; stay: Stay }) {
+function RoomCard({ type: t, stay, filters }: { type: RoomType; stay: Stay; filters: Filters }) {
   const nights = nightsBetween(stay.start, stay.end);
   const query = new URLSearchParams({
     room_type: t.room_type,
@@ -54,6 +55,7 @@ function RoomCard({ type: t, stay }: { type: RoomType; stay: Stay }) {
     departure: stay.end,
     nights: String(nights),
     adults: String(stay.adults),
+    ...wishParams(filters),
   });
   return (
     <li>
@@ -256,7 +258,12 @@ export default function HomePage() {
           {data && data.types.length > 0 && (
             <ul className={loading ? 'room-grid waiting' : 'room-grid'}>
               {data.types.map((t) => (
-                <RoomCard key={t.room_type} type={t} stay={stay} />
+                <RoomCard
+                  key={t.room_type}
+                  type={t}
+                  stay={stay}
+                  filters={VIEWS.find((x) => x.key === view)!.filters}
+                />
               ))}
             </ul>
           )}

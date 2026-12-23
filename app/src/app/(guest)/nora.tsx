@@ -28,7 +28,7 @@ import {
   type Place,
   type RoomOptions,
 } from '@/lib/nora';
-import { catalogPhoto, sizeRange } from '@/lib/rooms';
+import { catalogPhoto, sizeRange, wishParams } from '@/lib/rooms';
 import { getTrip } from '@/lib/session';
 import { Icon } from '@/components/icons';
 
@@ -269,6 +269,7 @@ function RoomCards({ options: o }: { options: RoomOptions }) {
                 departure: o.departure,
                 nights: String(o.nights),
                 adults: String(o.adults),
+                ...wishParams(o),
               },
             });
           return (

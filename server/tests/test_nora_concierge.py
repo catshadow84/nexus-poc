@@ -50,8 +50,10 @@ async def test_wishes_become_filters(client, claude, catalog):
         text("Sea view with a balcony: a Double."),
     ]
     out = await chat(client, "sea view and a balcony please")
-    types = out["actions"][0]["result"]["types"]
-    assert [(t["room_type"], t["rooms_left"]) for t in types] == [("Double", 8)]
+    result = out["actions"][0]["result"]
+    assert [(t["room_type"], t["rooms_left"]) for t in result["types"]] == [("Double", 8)]
+    # the cards pass the wishes on to the booking
+    assert (result["views"], result["amenities"]) == (["sea"], ["balcony"])
 
 
 async def test_the_concierge_has_no_room_tools(client, claude, catalog, published):
