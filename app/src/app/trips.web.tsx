@@ -22,6 +22,7 @@ type Booking = {
   door_pin_expires: string | null;
   total_cents: number | null;
   currency: string | null;
+  check_in_open?: boolean;
 };
 
 const ASK = {
@@ -152,9 +153,16 @@ export default function TripPage() {
                 {booking.status === 'RESERVED' && (
                   <>
                     <h2>Before you arrive</h2>
-                    <button type="button" className="btn" disabled={busy} onClick={() => act('checkin')}>
-                      {busy ? 'One moment…' : 'Check in'}
-                    </button>
+                    {booking.check_in_open === false && from ? (
+                      <p>
+                        Check-in opens on {prettyDate(from)}. If you arrive earlier, please ask
+                        reception.
+                      </p>
+                    ) : (
+                      <button type="button" className="btn" disabled={busy} onClick={() => act('checkin')}>
+                        {busy ? 'One moment…' : 'Check in'}
+                      </button>
+                    )}
                     <A href="/prepare" className="pill">
                       Prepare my room
                     </A>

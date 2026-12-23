@@ -1,7 +1,9 @@
 import logging
+from datetime import date
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from . import hotel
 from .models import Booking, Guest
 from .state import get_store
 from .devices import get_registry
@@ -83,13 +85,31 @@ async def get_booking(session: AsyncSession, booking_id: str) -> Booking | None:
     return result.scalar_one_or_none()
 
 
-async def check_in(session: AsyncSession, booking: Booking) -> dict:
+def check_in_opens(booking: Booking) -> date | None:
+    """The arrival day, while it is still ahead (by the hotel's own calendar).
+
+    None means a guest may check in now. A booking without dates is never held back.
+    """
+    if booking.planned_check_in is None:
+        return None
+    arrival = booking.planned_check_in.date()
+    return arrival if arrival > hotel.local_now().date() else None
+
+
+async def check_in(session: AsyncSession, booking: Booking, by_guest: bool = False) -> dict:
+    """Check a booking in. Guests have to wait for their arrival day; reception can always do it."""
     if booking.status == CHECKED_IN:
         raise ValueError("Booking already checked in")
     if booking.status in (CANCELED, NO_SHOW):
         raise ValueError("Booking was canceled")
     if booking.status == CHECKED_OUT:
         raise ValueError("Cannot re-check-in a completed booking")
+    opens = check_in_opens(booking) if by_guest else None
+    if opens:
+        raise ValueError(
+            f"Check-in opens on your arrival day, {opens:%a} {opens.day} {opens:%b}. "
+            "If you arrive earlier, please ask reception."
+        )
     # guard: room must be free
     occupied = await session.execute(
         select(Booking)
