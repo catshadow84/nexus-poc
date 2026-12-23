@@ -58,11 +58,12 @@ export default function NoraPage() {
       (async () => {
         type B = { id?: string; guest_id?: string; status?: string } | null;
         try {
-          const trip = room_id ? null : await getTrip();
-          const b: B = room_id
-            ? await api<B>(`/bookings/active?room_id=${room_id}`)
-            : trip
-              ? await api<B>(`/bookings/${trip.bookingId}`)
+          // A guest: their own trip. Staff opening NORA from a room: whoever is in it.
+          const trip = await getTrip();
+          const b: B = trip
+            ? await api<B>(`/bookings/${trip.bookingId}`)
+            : room_id
+              ? await api<B>(`/bookings/active?room_id=${room_id}`)
               : null;
           if (!b?.id) {
             know(null);
