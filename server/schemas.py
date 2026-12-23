@@ -106,6 +106,7 @@ class BookingDetailOut(BookingOut):
     currency: Optional[str] = None
     door_pin: Optional[str] = None
     door_pin_expires: Optional[datetime] = None
+    check_in_open: bool = True  # False: the guest's arrival day is still ahead
 
 
 class BookingCreatedOut(BookingOut):

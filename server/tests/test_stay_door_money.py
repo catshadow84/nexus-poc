@@ -2,13 +2,13 @@
 
 import itertools
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pytest
 from sqlalchemy import func, select
 
-from server import door_access
+from server import door_access, hotel
 from server.auth import issue_guest_token
 from server.booking_service import CHECKED_IN, check_in, check_out
 from server.demo_reset import wipe
@@ -231,12 +231,57 @@ async def test_a_full_hotel_does_not_create_an_apaleo_reservation(client, sessio
     assert next(apaleo.count) == before + 1  # nothing was created for the third guest
 
 
+async def arrive(session, booking_id):
+    """Move the arrival to the hotel's today, so the guest may check in."""
+    booking = await session.get(Booking, booking_id)
+    today = datetime.combine(hotel.local_now().date(), datetime.min.time())
+    booking.planned_check_in, booking.planned_check_out = today, today + timedelta(days=2)
+    await session.commit()
+
+
+async def test_guest_cannot_check_in_before_the_arrival_day(client, session, apaleo):
+    created = (await book(client, session)).json()
+    headers = bearer(created["guest_token"])
+    url = f"/bookings/{created['id']}"
+    assert (await client.get(url, headers=headers)).json()["check_in_open"] is False
+
+    refused = await client.post(f"{url}/checkin", headers=headers)
+    assert refused.status_code == 400
+    assert "Check-in opens on your arrival day" in refused.json()["detail"]
+    after = (await client.get(url, headers=headers)).json()
+    assert after["status"] == "RESERVED" and after["door_pin"] is None
+
+    await arrive(session, created["id"])
+    assert (await client.get(url, headers=headers)).json()["check_in_open"] is True
+    assert (await client.post(f"{url}/checkin", headers=headers)).status_code == 200
+
+
+async def test_check_in_opens_on_the_hotels_own_date(session, make_booking, monkeypatch):
+    booking = await make_booking()
+    booking.planned_check_in = datetime(2027, 1, 12)
+    beirut = timezone(timedelta(hours=2))
+    monkeypatch.setattr(hotel, "local_now", lambda: datetime(2027, 1, 11, 23, 59, tzinfo=beirut))
+    with pytest.raises(ValueError, match="Tue 12 Jan"):
+        await check_in(session, booking, by_guest=True)
+    # Midnight in Beirut is still the 11th in UTC.
+    monkeypatch.setattr(hotel, "local_now", lambda: datetime(2027, 1, 12, 0, 0, tzinfo=beirut))
+    await check_in(session, booking, by_guest=True)
+    assert booking.status == CHECKED_IN
+
+
+async def test_reception_can_check_a_guest_in_early(client, session, apaleo):
+    created = (await book(client, session)).json()
+    done = await client.post(f"/bookings/{created['id']}/checkin", headers=bearer(STAFF_KEY))
+    assert done.status_code == 200 and done.json()["door_pin_issued"] is True
+
+
 async def test_guest_sees_the_door_code_but_the_booking_list_hides_it(client, session, apaleo):
     created = (await book(client, session)).json()
     headers = bearer(created["guest_token"])
 
     before = await client.get(f"/bookings/{created['id']}", headers=headers)
     assert before.json()["door_pin"] is None
+    await arrive(session, created["id"])
 
     checked_in = await client.post(f"/bookings/{created['id']}/checkin", headers=headers)
     assert checked_in.status_code == 200
@@ -254,6 +299,7 @@ async def test_guest_sees_the_door_code_but_the_booking_list_hides_it(client, se
 async def test_receipt_uses_the_stored_price(client, session, apaleo):
     created = (await book(client, session)).json()
     headers = bearer(created["guest_token"])
+    await arrive(session, created["id"])
     await client.post(f"/bookings/{created['id']}/checkin", headers=headers)
     await client.post(f"/bookings/{created['id']}/checkout", headers=headers)
 

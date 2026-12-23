@@ -25,12 +25,13 @@ type Booking = {
   apaleo_reservation_id: string | null;
   door_pin?: string | null;
   door_pin_expires?: string | null;
+  check_in_open?: boolean;
 };
 
 const STATUS: Record<string, { label: string; hint: string; color: string; bg: string }> = {
   RESERVED: {
     label: 'Reserved',
-    hint: 'Check in when you arrive.',
+    hint: 'Check in on the day you arrive to get your door code.',
     color: '#9A5B00',
     bg: '#FFF1D9',
   },
@@ -189,11 +190,18 @@ export default function TripsScreen() {
             <View style={{ marginTop: 16, gap: 10 }}>
               {booking.status === 'RESERVED' && (
                 <>
-                  <PrimaryButton
-                    label={busy ? 'Checking in…' : 'Check in'}
-                    onPress={checkIn}
-                    disabled={busy}
-                  />
+                  {booking.check_in_open === false && booking.planned_check_in ? (
+                    <Text style={styles.opens}>
+                      Check-in opens on {prettyDate(booking.planned_check_in.slice(0, 10))}. If you
+                      arrive earlier, please ask reception.
+                    </Text>
+                  ) : (
+                    <PrimaryButton
+                      label={busy ? 'Checking in…' : 'Check in'}
+                      onPress={checkIn}
+                      disabled={busy}
+                    />
+                  )}
                   <GhostButton label="Prepare my room" onPress={() => router.push('/prepare')} />
                   <GhostButton label="Cancel reservation" onPress={confirmCancel} />
                 </>
@@ -255,5 +263,6 @@ const styles = StyleSheet.create({
   },
   pinLabel: { color: light.muted, fontSize: 13, fontWeight: '700', letterSpacing: 0.5 },
   pin: { color: light.navy, fontSize: 36, fontWeight: '800', letterSpacing: 4, marginTop: 4 },
+  opens: { fontSize: 15, lineHeight: 22, color: light.ink },
   pinNote: { color: light.muted, fontSize: 13, marginTop: 6, textAlign: 'center' },
 });
