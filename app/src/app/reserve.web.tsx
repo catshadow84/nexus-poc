@@ -3,7 +3,15 @@ import { router, useLocalSearchParams } from 'expo-router';
 import Head from 'expo-router/head';
 import { APALEO_TIMEOUT_MS, api } from '@/lib/api';
 import { money, nightsBetween, prettyDate } from '@/lib/dates';
-import { cancellationLine, catalogPhoto, type Offer, type RoomType } from '@/lib/rooms';
+import {
+  cancellationLine,
+  catalogPhoto,
+  wishFrom,
+  wishLabel,
+  wishQuery,
+  type Offer,
+  type RoomType,
+} from '@/lib/rooms';
 import { addTrip } from '@/lib/session';
 import { A } from '@/site/link';
 import { photoUrl, plural } from '@/site/photo';
@@ -26,7 +34,11 @@ export default function CheckoutPage() {
     departure?: string;
     adults?: string;
     total?: string; // the price seen on the room page, only to notice a change
+    view?: string; // what the guest filtered on
+    amenity?: string;
   }>();
+  const wish = wishLabel(p);
+  const wishes = wishQuery(p);
   const name = p.room_type ?? '';
   const arrival = p.arrival ?? '';
   const departure = p.departure ?? '';
@@ -51,7 +63,7 @@ export default function CheckoutPage() {
     setLoading(true);
     setLoadError(null);
     api<{ types: RoomType[] }>(
-      `/rooms/types?arrival=${arrival}&departure=${departure}&adults=${adults}&sort=price_asc`,
+      `/rooms/types?arrival=${arrival}&departure=${departure}&adults=${adults}&sort=price_asc${wishes}`,
       { timeoutMs: APALEO_TIMEOUT_MS },
     )
       .then((r) => {
@@ -65,7 +77,7 @@ export default function CheckoutPage() {
     return () => {
       alive = false;
     };
-  }, [valid, name, arrival, departure, adults, p.rate_plan_id, tries]);
+  }, [valid, name, arrival, departure, adults, wishes, p.rate_plan_id, tries]);
 
   async function confirm(e: FormEvent) {
     e.preventDefault();
@@ -94,7 +106,14 @@ export default function CheckoutPage() {
       const booking = await api<Created>('/bookings/apaleo', {
         method: 'POST',
         timeoutMs: APALEO_TIMEOUT_MS,
-        body: { guest_id: g.id, arrival, departure, adults, rate_plan_id: offer.rate_plan_id },
+        body: {
+          guest_id: g.id,
+          arrival,
+          departure,
+          adults,
+          rate_plan_id: offer.rate_plan_id,
+          ...wishFrom(p),
+        },
       });
       await addTrip({
         bookingId: booking.id,
@@ -109,6 +128,7 @@ export default function CheckoutPage() {
           rate_plan: offer.rate_plan ?? '',
           adults: String(adults),
           cancellation: cancellationLine(offer.cancellation, offer.cancellation_fee_from).text,
+          wish,
         },
       });
     } catch (err: any) {
@@ -149,7 +169,7 @@ export default function CheckoutPage() {
         <title>Confirm your booking, NEXUS Beirut</title>
       </Head>
       <main className="site-wrap room-page">
-        <A href={`/room?room_type=${encodeURIComponent(name)}&${query}`} className="crumb">
+        <A href={`/room?room_type=${encodeURIComponent(name)}&${query}${wishes}`} className="crumb">
           ‹ Back to {name}
         </A>
         <h1>Confirm your booking</h1>
@@ -235,8 +255,8 @@ export default function CheckoutPage() {
                 {busy ? 'Booking your room…' : 'Confirm booking'}
               </button>
               <p className="book-note">
-                By confirming, you agree to the cancellation rule above. The hotel picks your room, and
-                you see its number on the next page.
+                By confirming, you agree to the cancellation rule above. The hotel picks a
+                room {wish ? 'with what you asked for' : 'for you'}, and you see its number on the next page.
               </p>
             </section>
           </form>
@@ -258,6 +278,12 @@ export default function CheckoutPage() {
                 <dt>Guests</dt>
                 <dd>{plural(adults, 'adult')}</dd>
               </div>
+              {wish && (
+                <div>
+                  <dt>You asked for</dt>
+                  <dd>{wish}</dd>
+                </div>
+              )}
               {offer && (
                 <>
                   <div>

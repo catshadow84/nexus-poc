@@ -65,6 +65,39 @@ export const BASIC_AMENITIES = new Set([
   'smart_controls', // every room is a smart room
 ]);
 
+// ---------- what the guest asked for ----------
+
+/**
+ * The view and extras a guest filtered on. They travel from the search to the booking as the
+ * same `view` and `amenity` lists /rooms/types takes, so the hotel gives a room that has them.
+ */
+export type Wish = { views: string[]; amenities: string[] };
+export type WishParams = { view?: string; amenity?: string }; // comma separated
+
+export function wishParams(w: Partial<Wish>): WishParams {
+  return {
+    ...(w.views?.length ? { view: w.views.join(',') } : {}),
+    ...(w.amenities?.length ? { amenity: w.amenities.join(',') } : {}),
+  };
+}
+
+export function wishFrom(p: WishParams): Wish {
+  const list = (s?: string) => (s ?? '').split(',').filter(Boolean);
+  return { views: list(p.view), amenities: list(p.amenity) };
+}
+
+/** "&view=sea&amenity=balcony", or "" without a wish. */
+export function wishQuery(p: WishParams): string {
+  const q = new URLSearchParams(wishParams(wishFrom(p))).toString();
+  return q && `&${q}`;
+}
+
+/** "Sea view, Balcony", or "" without a wish. */
+export function wishLabel(p: WishParams): string {
+  const w = wishFrom(p);
+  return [...(w.views.length ? [viewsLabel(w.views)] : []), ...w.amenities.map(amenityLabel)].join(', ');
+}
+
 // ---------- what /rooms/catalog returns ----------
 
 export type Offer = {

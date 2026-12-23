@@ -190,6 +190,7 @@ async def _find_rooms(session, args: dict, ctx: dict) -> dict:
         amenities=set(args.get("amenities") or []) or None,
     )
     nights = (departure - arrival).days
+    # The cards carry the wishes to the booking, so the room given is one that matches.
     return {
         "ok": True,
         "result": {
@@ -197,6 +198,8 @@ async def _find_rooms(session, args: dict, ctx: dict) -> dict:
             "departure": departure.isoformat(),
             "nights": nights,
             "adults": adults,
+            "views": list(args.get("views") or []),
+            "amenities": list(args.get("amenities") or []),
             "types": [_card(t, nights) for t in found["types"][:MAX_TYPES]],
             "free_types_without_filters": found["available"],
         },

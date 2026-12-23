@@ -524,10 +524,12 @@ async def create_apaleo_booking(
     elif room_type and await has_catalog(session):
         # Booked by type: the hotel gives the guest a free room of that type.
         room_id = await pick_room_of_type(
-            session, room_type, payload.adults, arrival_dt, departure_dt
+            session, room_type, payload.adults, arrival_dt, departure_dt,
+            views=set(payload.views), amenities=set(payload.amenities),
         )
         if room_id is None:
-            raise HTTPException(409, f"No {room_type} is free for those dates any more")
+            wish = " with what you asked for" if payload.views or payload.amenities else ""
+            raise HTTPException(409, f"No {room_type}{wish} is free for those dates any more")
     else:
         # No room catalog yet: the old list of assignable rooms.
         room_id = await assign_room(session, arrival_dt, departure_dt)

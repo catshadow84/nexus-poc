@@ -15,7 +15,7 @@ import {
   type Place,
   type RoomOptions,
 } from '@/lib/nora';
-import { catalogPhoto, sizeRange } from '@/lib/rooms';
+import { catalogPhoto, sizeRange, wishParams, wishQuery } from '@/lib/rooms';
 import { getTrip } from '@/lib/session';
 import { A } from '@/site/link';
 import { photoUrl, plural } from '@/site/photo';
@@ -225,7 +225,7 @@ function Rooms({ options: o }: { options: RoomOptions }) {
           <A
             key={t.room_type}
             className="room"
-            href={`/room?room_type=${encodeURIComponent(t.room_type)}&arrival=${o.arrival}&departure=${o.departure}&adults=${o.adults}`}
+            href={`/room?room_type=${encodeURIComponent(t.room_type)}&arrival=${o.arrival}&departure=${o.departure}&adults=${o.adults}${wishQuery(wishParams(o))}`}
           >
             <div className="room-photo">
               <img src={photoUrl(catalogPhoto(t.photo_key, t.room_type))} alt="" />

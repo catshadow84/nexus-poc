@@ -17,15 +17,19 @@ import { APALEO_TIMEOUT_MS, api } from '@/lib/api';
 import { font, light } from '@/lib/brand';
 import { money, prettyDate } from '@/lib/dates';
 import {
-  Hotel,
-  Offer,
-  RoomType,
   allPhotos,
   amenityLabel,
   cancellationLine,
   catalogPhoto,
+  Hotel,
+  Offer,
+  RoomType,
   sizeRange,
   viewsLabel,
+  wishFrom,
+  wishLabel,
+  wishParams,
+  wishQuery,
 } from '@/lib/rooms';
 import { getItem, setItem } from '@/lib/storage';
 import { GBanner, GhostButton } from '@/components/guest-ui';
@@ -48,7 +52,11 @@ export default function RoomTypeScreen() {
     departure: string;
     adults: string;
     nights: string;
+    view?: string; // what the guest filtered on
+    amenity?: string;
   }>();
+  const wish = wishLabel(p);
+  const wishes = wishQuery(p);
   const nights = Math.max(Number(p.nights) || 1, 1);
   const adults = Number(p.adults) || 1;
   const insets = useSafeAreaInsets();
@@ -66,8 +74,10 @@ export default function RoomTypeScreen() {
 
   useEffect(() => {
     let alive = true;
+    setGone(false);
+    setError(null);
     api<{ types: RoomType[] }>(
-      `/rooms/types?arrival=${p.arrival}&departure=${p.departure}&adults=${adults}&sort=price_asc`,
+      `/rooms/types?arrival=${p.arrival}&departure=${p.departure}&adults=${adults}&sort=price_asc${wishes}`,
       { timeoutMs: APALEO_TIMEOUT_MS },
     )
       .then((r) => {
@@ -94,7 +104,7 @@ export default function RoomTypeScreen() {
     return () => {
       alive = false;
     };
-  }, [p.room_type, p.arrival, p.departure, adults]);
+  }, [p.room_type, p.arrival, p.departure, adults, wishes]);
 
   async function toggleSaved() {
     let list: string[] = [];
@@ -126,6 +136,7 @@ export default function RoomTypeScreen() {
         currency: chosen.currency,
         cancellation: chosen.cancellation ?? '',
         cancellation_fee_from: chosen.cancellation_fee_from ?? '',
+        ...wishParams(wishFrom(p)),
       },
     });
   }
@@ -229,10 +240,16 @@ export default function RoomTypeScreen() {
               <>
                 <GBanner
                   tone="info"
-                  text={`No ${p.room_type} is free for these dates and guests any more. Please pick another room.`}
+                  text={`No ${p.room_type}${wish && ` with your wishes (${wish})`} is free for these dates and guests any more. Please pick another room.`}
                 />
-                <View style={{ marginTop: 12 }}>
+                <View style={{ marginTop: 12, gap: 10 }}>
                   <GhostButton label="Back to rooms" onPress={() => router.back()} />
+                  {!!wish && (
+                    <GhostButton
+                      label={`See any ${p.room_type}`}
+                      onPress={() => router.setParams({ view: undefined, amenity: undefined })}
+                    />
+                  )}
                 </View>
               </>
             )}
@@ -249,6 +266,9 @@ export default function RoomTypeScreen() {
                 <Text style={styles.facts}>
                   {sizeRange(type.size_min, type.size_max)} · {type.beds} · Sleeps {type.max_guests}
                 </Text>
+                {!!wish && (
+                  <Text style={styles.facts}>You asked for: {wish}. Your room will have it.</Text>
+                )}
                 {type.rooms_left <= FEW_LEFT && (
                   <View style={styles.warn}>
                     <Icon.Info size={14} color={light.warnInk} />

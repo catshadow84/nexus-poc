@@ -27,6 +27,8 @@ export type RoomOptions = {
   departure: string;
   nights: number;
   adults: number;
+  views?: string[]; // what the guest asked for (missing in older replies)
+  amenities?: string[];
   types: RoomCard[];
 };
 

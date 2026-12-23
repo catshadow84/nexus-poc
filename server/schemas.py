@@ -205,6 +205,11 @@ class ApaleoBookingCreate(BaseModel):
     departure: date
     adults: int = 2
     rate_plan_id: str
+    # What the guest asked for, as in /rooms/types: one of these views, all of these amenities.
+    # Used when the server picks the room.
+    views: list[str] = []
+    amenities: list[str] = []
+
 
 class FindBookingIn(BaseModel):
     reference: str = Field(min_length=1, max_length=64)  # Apaleo booking or reservation number

@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { APALEO_TIMEOUT_MS, api } from '@/lib/api';
 import { font, light } from '@/lib/brand';
 import { money, prettyDate } from '@/lib/dates';
-import { cancellationLine, roomPhoto } from '@/lib/rooms';
+import { cancellationLine, roomPhoto, wishFrom, wishLabel } from '@/lib/rooms';
 import { addTrip } from '@/lib/session';
 import { GBanner, GField } from '@/components/guest-ui';
 import { Icon } from '@/components/icons';
@@ -35,7 +35,10 @@ export default function ReserveScreen() {
     currency: string;
     cancellation?: string;
     cancellation_fee_from?: string;
+    view?: string; // what the guest filtered on
+    amenity?: string;
   }>();
+  const wish = wishLabel(p);
   const insets = useSafeAreaInsets();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -78,6 +81,7 @@ export default function ReserveScreen() {
           departure: p.departure,
           adults,
           rate_plan_id: p.rate_plan_id,
+          ...wishFrom(p),
         },
       });
       await addTrip({ bookingId: booking.id, guestId: booking.guest_id, token: booking.guest_token });
@@ -97,6 +101,7 @@ export default function ReserveScreen() {
           name: cleanName,
           email: cleanEmail,
           cancellation: cancel.text,
+          wish,
         },
       });
     } catch (e: any) {
@@ -199,7 +204,7 @@ export default function ReserveScreen() {
 
           <Text style={styles.h2}>Your room</Text>
           <Text style={styles.body}>
-            The hotel gives you a {p.room_type} when you book. You'll see the room number on the
+            The hotel gives you a {p.room_type} {wish && `with your wishes (${wish}) `}when you book. You'll see the room number on the
             next screen, and your key in Trips on the day you arrive.
           </Text>
 
