@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { LayoutChangeEvent } from 'react-native';
-import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { api } from '@/lib/api';
 import { brand, font } from '@/lib/brand';
@@ -383,6 +383,9 @@ export function Pill({ look: l }: { look: Look }) {
   );
 }
 
+// In a browser window the sheet is a box in the middle instead of rising from the bottom edge.
+const web = Platform.OS === 'web';
+
 const styles = StyleSheet.create({
   small: { color: brand.muted, fontSize: 13, fontFamily: font.regular },
   floorTitle: { color: brand.text, fontSize: 16, fontFamily: font.heading, marginBottom: 8 },
@@ -422,13 +425,20 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   swatch: { width: 12, height: 12, borderRadius: 3, borderWidth: 1.5 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(15,35,56,0.45)', justifyContent: 'flex-end' },
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15,35,56,0.45)',
+    justifyContent: web ? 'center' : 'flex-end',
+    padding: web ? 16 : 0,
+  },
   sheet: {
     backgroundColor: brand.surface,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
+    borderBottomLeftRadius: web ? 20 : 0,
+    borderBottomRightRadius: web ? 20 : 0,
     padding: 20,
-    paddingBottom: 32,
+    paddingBottom: web ? 20 : 32,
     width: '100%',
     maxWidth: 560,
     alignSelf: 'center',

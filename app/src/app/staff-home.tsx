@@ -18,44 +18,7 @@ import {
   type Lens,
 } from '@/components/room-map';
 import { StaffBell } from '@/components/staff-bell';
-
-type Item = { title: string; text: string; href: string };
-
-const FRONT: Item = { title: 'Front desk', text: 'Arrivals, departures, check-in and check-out', href: '/staff' };
-const BOOKINGS: Item = { title: 'Reservations', text: 'Search every booking: upcoming, in house, past', href: '/reservations' };
-const GRID: Item = { title: 'Room grid', text: 'All 40 rooms by floor: who is in, cleaning, issues', href: '/room-grid' };
-const ROOMS: Item = { title: 'Housekeeping', text: 'Which rooms are dirty, being cleaned or ready', href: '/housekeeping' };
-const ISSUES: Item = { title: 'Maintenance issues', text: 'Report and track problems in rooms', href: '/maintenance' };
-const CONTROLS: Item = { title: 'Room controls', text: 'Lights, air conditioning, music and the door', href: '/?controls=1' };
-const ENERGY: Item = { title: 'Energy savings', text: 'What eco mode at check-out saves', href: '/energy' };
-const TEAM: Item = { title: 'Team', text: 'Staff accounts and roles', href: '/team' };
-
-const MENU: Record<StaffRole, Item[]> = {
-  front_desk: [FRONT, BOOKINGS, GRID, ROOMS, ISSUES, CONTROLS],
-  housekeeping: [ROOMS, GRID, ISSUES],
-  maintenance: [ISSUES, GRID, CONTROLS],
-  manager: [FRONT, BOOKINGS, GRID, ROOMS, ISSUES, CONTROLS, ENERGY, TEAM],
-};
-
-/** What GET /staff/today returns (server/dashboard.py). */
-type Row = {
-  booking_id: string;
-  status: string;
-  room_id: string;
-  guest_name: string;
-  arrival: string | null;
-  departure: string | null;
-};
-type Today = {
-  day: string;
-  rooms_total: number;
-  arrivals: { total: number; arrived: number; rows: Row[] };
-  departures: { total: number; left: number; rows: Row[] };
-  in_house: number;
-  tonight: { rooms_booked: number; occupancy_pct: number };
-  housekeeping: { dirty: number; cleaning: number; clean: number; inspected: number };
-  open_issues: number;
-};
+import { MENU, type Today, type TodayRow as Row } from '@/lib/staff-work';
 
 const sees = (role: StaffRole) => role === 'front_desk' || role === 'manager';
 

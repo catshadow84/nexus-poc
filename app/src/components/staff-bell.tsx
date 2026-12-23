@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { api } from '@/lib/api';
@@ -146,7 +146,7 @@ export function StaffBell() {
         </Pressable>
       </Modal>
 
-      <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
+      <Modal visible={open} transparent animationType={web ? 'fade' : 'slide'} onRequestClose={close}>
         <Pressable style={styles.backdrop} onPress={close}>
           <Pressable style={styles.sheet} onPress={() => {}}>
             <View style={styles.sheetHead}>
@@ -190,6 +190,9 @@ export function StaffBell() {
   );
 }
 
+// In a browser window the sheet is a box in the middle instead of rising from the bottom edge.
+const web = Platform.OS === 'web';
+
 const styles = StyleSheet.create({
   bell: {
     width: 44,
@@ -231,13 +234,20 @@ const styles = StyleSheet.create({
   toastTitle: { color: '#FFFFFF', fontSize: 15, fontFamily: font.semibold },
   toastBody: { color: '#C9D3DD', fontSize: 13, fontFamily: font.regular, marginTop: 2 },
   toastGo: { color: '#FFFFFF', fontSize: 13, fontFamily: font.semibold },
-  backdrop: { flex: 1, backgroundColor: 'rgba(15,35,56,0.45)', justifyContent: 'flex-end' },
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15,35,56,0.45)',
+    justifyContent: web ? 'center' : 'flex-end',
+    padding: web ? 16 : 0,
+  },
   sheet: {
     backgroundColor: brand.surface,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
+    borderBottomLeftRadius: web ? 20 : 0,
+    borderBottomRightRadius: web ? 20 : 0,
     padding: 20,
-    paddingBottom: 32,
+    paddingBottom: web ? 20 : 32,
     width: '100%',
     maxWidth: 560,
     alignSelf: 'center',

@@ -18,25 +18,10 @@ import {
 } from '@/components/room-map';
 import { Empty, Section, StatRow, StatTile, WorkRow, ops } from '@/components/ops-ui';
 import { StaffBell } from '@/components/staff-bell';
-
-/** Who last touched each room, from GET /housekeeping/rooms. */
-type Touch = { room_id: string; updated_at: string | null; updated_by: string | null };
+import { situation, type Touch } from '@/lib/staff-work';
 
 type Filter = 'todo' | Clean;
 const STATES: Clean[] = ['dirty', 'cleaning', 'clean', 'inspected'];
-
-/** What the guest situation means for cleaning, most urgent first. */
-function situation(c: Cell): { rank: number; text: string } {
-  if (c.status === 'arriving' || c.status === 'booked') {
-    return { rank: 0, text: 'Guest arriving today: clean this first' };
-  }
-  if (c.status === 'occupied' && c.departing) {
-    return { rank: 2, text: 'Guest leaves today: clean after checkout' };
-  }
-  if (c.status === 'occupied') return { rank: 3, text: 'Guest in: service when they are out' };
-  if (c.status === 'departed') return { rank: 1, text: 'Guest checked out today: free to clean' };
-  return { rank: 1, text: 'Empty: free to clean' };
-}
 
 export default function HousekeepingScreen() {
   const [grid, setGrid] = useState<Grid | null>(null);
