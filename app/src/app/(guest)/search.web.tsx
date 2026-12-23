@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ImageSourcePropType } from 'react-native';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
+import Head from 'expo-router/head';
 import { APALEO_TIMEOUT_MS, api } from '@/lib/api';
 import { addDays, money, nightsBetween, prettyDate, toIso } from '@/lib/dates';
 import {
@@ -20,6 +21,7 @@ import {
 } from '@/components/room-filters';
 import type { Stay } from '@/components/search-sheet';
 import { A } from '@/site/link';
+import { photoUrl, plural } from '@/site/photo';
 import { SiteFooter } from '@/site/site-footer';
 import { StaySearch } from '@/site/stay-search';
 
@@ -43,14 +45,6 @@ const FACTS: [string, string][] = [
   ['pets', 'Pets'],
   ['accessibility', 'Accessibility'],
 ];
-
-function photoUrl(source: ImageSourcePropType): string {
-  return typeof source === 'string' ? source : ((source as { uri?: string }).uri ?? '');
-}
-
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? '' : 's'}`;
-}
 
 function RoomCard({ type: t, stay }: { type: RoomType; stay: Stay }) {
   const nights = nightsBetween(stay.start, stay.end);
@@ -84,9 +78,24 @@ function RoomCard({ type: t, stay }: { type: RoomType; stay: Stay }) {
   );
 }
 
+type Query = { arrival?: string; departure?: string; adults?: string };
+
+/** The stay in the page's address, so a reload, a shared link and Back keep it. Null if unusable. */
+function stayFrom(q: Query): Stay | null {
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  if (!q.arrival || !q.departure || !day.test(q.arrival) || !day.test(q.departure)) return null;
+  const nights = nightsBetween(q.arrival, q.departure);
+  const adults = Number(q.adults) || 2;
+  if (q.arrival < toIso(new Date()) || nights < 1 || nights > 14 || adults > 6) return null;
+  return { start: q.arrival, end: q.departure, adults };
+}
+
 /** The website's home page. The phone app's Explore screen is search.tsx. */
 export default function HomePage() {
+  const query = useLocalSearchParams<Query>();
   const [stay, setStay] = useState<Stay>(() => {
+    const asked = stayFrom(query);
+    if (asked) return asked;
     const today = toIso(new Date());
     return { start: addDays(today, 30), end: addDays(today, 32), adults: 2 };
   });
@@ -96,6 +105,7 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [hotel, setHotel] = useState<Hotel | null>(null);
+  const focused = useIsFocused(); // this page stays open under the room page
   const lastRequest = useRef(0);
   const rooms = useRef<HTMLElement>(null);
 
@@ -127,11 +137,24 @@ export default function HomePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function search(s: Stay) {
+  // Coming back from a room with other dates: show those.
+  useEffect(() => {
+    const s = stayFrom(query);
+    if (!s || (s.start === stay.start && s.end === stay.end && s.adults === stay.adults)) return;
+    show(s);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query.arrival, query.departure, query.adults]);
+
+  function show(s: Stay) {
     setStay(s);
     setView('all');
     setData(null); // prices of other dates must not stay on screen
     load(s, 'all', sort);
+  }
+
+  function search(s: Stay) {
+    show(s);
+    router.setParams({ arrival: s.start, departure: s.end, adults: String(s.adults) });
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     rooms.current?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
   }
@@ -147,6 +170,11 @@ export default function HomePage() {
 
   return (
     <div className="home">
+      {focused && (
+        <Head>
+          <title>NEXUS Beirut: rooms and prices</title>
+        </Head>
+      )}
       <main>
         <section className="hero">
           <div className="hero-text">
@@ -155,7 +183,7 @@ export default function HomePage() {
           </div>
           <img src={photoUrl(heroPhoto)} alt="A bright hotel room with a large bed and a seating area" />
           <div className="hero-search">
-            <StaySearch stay={stay} onSearch={search} />
+            <StaySearch key={Object.values(stay).join()} stay={stay} onSearch={search} />
           </div>
         </section>
 
