@@ -1,5 +1,6 @@
 import { ReactNode, useState } from 'react';
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +13,9 @@ import { StatusBar } from 'expo-status-bar';
 import { Icon } from '@/components/icons';
 import { font, light } from '@/lib/brand';
 import { MONTHS, nightsBetween, toIso } from '@/lib/dates';
+
+// The website has its own header with the logo, and no status bar to stay clear of.
+const isWeb = Platform.OS === 'web';
 
 /** Light page for the guest booking flow. Centered and narrow so it also looks right in a browser. */
 export function GScreen({ children, grey = false }: { children: ReactNode; grey?: boolean }) {
@@ -46,6 +50,8 @@ export function TopBar({ onBack, right }: { onBack?: () => void; right?: ReactNo
         >
           <Icon.Back size={18} color={light.ink} />
         </Pressable>
+      ) : isWeb ? (
+        <View />
       ) : (
         <Wordmark />
       )}
@@ -278,7 +284,7 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: light.bg },
   content: {
     padding: 16,
-    paddingTop: 48,
+    paddingTop: isWeb ? 24 : 48,
     paddingBottom: 64,
     width: '100%',
     maxWidth: 680,
