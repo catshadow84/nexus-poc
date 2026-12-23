@@ -203,6 +203,23 @@ async def book(client, session, n=1):
     return response
 
 
+async def test_nobody_else_can_book_on_a_guests_record(client, session, apaleo):
+    first = (await book(client, session)).json()
+    arrival = date.today() + timedelta(days=60)
+    body = {
+        "guest_id": first["guest_id"],
+        "arrival": arrival.isoformat(),
+        "departure": (arrival + timedelta(days=2)).isoformat(),
+        "adults": 2,
+        "rate_plan_id": "RP1",
+    }
+    # the new booking would come with a token that opens the guest's record
+    assert (await client.post("/bookings/apaleo", json=body)).status_code == 404
+    for token in (first["guest_token"], STAFF_KEY):
+        again = await client.post("/bookings/apaleo", json=body, headers=bearer(token))
+        assert again.status_code == 200
+
+
 async def test_booking_stores_the_quoted_price(client, session, apaleo):
     response = await book(client, session)
     assert response.status_code == 200

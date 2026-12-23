@@ -6,7 +6,7 @@ import pytest
 
 from server import hotel
 from server.auth import issue_guest_token
-from server.models import ServiceOrder
+from server.models import Guest, ServiceOrder
 from server.seed_rooms import seed_rooms
 
 STAFF_KEY = "test-staff-key-0123456789-0123456789"
@@ -123,8 +123,10 @@ async def test_the_booking_page_counts_past_stays(client, session, make_booking)
     first = await make_booking()
     first.status = "CHECKED_OUT"
     await session.commit()
-    again = await make_booking()
-    again.guest_id = first.guest_id
+    again = await make_booking()  # another device: a second record with the same email
+    (await session.get(Guest, again.guest_id)).email = (
+        await session.get(Guest, first.guest_id)
+    ).email
     await session.commit()
     page = (await client.get(f"/staff/bookings/{again.id}", headers=STAFF)).json()
     assert page["past_stays"] == 1

@@ -15,7 +15,9 @@ class Guest(Base):
         String, primary_key=True, default=lambda: str(uuid4())
     )
     name: Mapped[str] = mapped_column(String, nullable=False)
-    email: Mapped[str] = mapped_column(String, unique=True, nullable=False)
+    # Not unique: anyone can type any email when booking, so an unproven one gets its own
+    # record instead of opening the record of the person it belongs to.
+    email: Mapped[str] = mapped_column(String, index=True, nullable=False)
     preferences: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 

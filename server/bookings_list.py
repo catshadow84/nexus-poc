@@ -147,9 +147,11 @@ async def booking_page(session: AsyncSession, booking_id: str) -> dict | None:
     )
     stays = (
         await session.execute(
-            select(func.count()).select_from(Booking).where(
-                Booking.guest_id == g.id, Booking.status == CHECKED_OUT, Booking.id != b.id
-            )
+            # By email: a guest who booked from different devices has several records.
+            select(func.count())
+            .select_from(Booking)
+            .join(Guest, Guest.id == Booking.guest_id)
+            .where(Guest.email == g.email, Booking.status == CHECKED_OUT, Booking.id != b.id)
         )
     ).scalar_one()
     extras = sum(o.quantity * o.unit_price_cents for o in orders)

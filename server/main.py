@@ -178,30 +178,41 @@ async def ws_endpoint(ws: WebSocket, room_id: str = "room1"):
 # ---------- guests ----------
 
 
+async def latest_guest(session: AsyncSession, email: str) -> Guest | None:
+    """The newest record with this email. For staff only: guests must prove who they are."""
+    found = await session.execute(
+        select(Guest).where(Guest.email == email.lower()).order_by(Guest.created_at.desc()).limit(1)
+    )
+    return found.scalar_one_or_none()
+
+
 @app.post("/guests", response_model=GuestOut)
 async def create_guest(
     payload: GuestCreate,
     session: AsyncSession = Depends(get_session),
     principal: Principal | None = Depends(optional_principal),
 ):
-    # if a guest with this email exists, update their preferences and return
-    existing = await session.execute(
-        select(Guest).where(Guest.email == payload.email.lower())
-    )
-    guest = existing.scalar_one_or_none()
-    if guest:
-        # Only staff may change an existing guest's data.
-        if principal is not None and has_role(principal, "front_desk"):
+    email = payload.email.lower()
+    if principal is not None and has_role(principal, "front_desk"):
+        guest = await latest_guest(session, email)
+        if guest:
             guest.name = payload.name
             if payload.preferences:
                 guest.preferences = payload.preferences
             await session.commit()
             await session.refresh(guest)
-        return guest
+            return guest
+    elif principal is not None and principal.guest_id:
+        # Booking again from a device that already holds this guest's stay.
+        guest = await get_guest(session, principal.guest_id)
+        if guest and guest.email == email and guest.name == payload.name:
+            return guest
 
+    # Typing an email proves nothing, so never reveal or touch (or even hint at) a guest who
+    # already uses it: this booking gets a record of its own.
     guest = Guest(
         name=payload.name,
-        email=payload.email.lower(),
+        email=email,
         preferences=payload.preferences,
     )
     session.add(guest)
@@ -215,16 +226,14 @@ async def lookup_guest(
     _: Principal = Depends(require_role("front_desk")),
     session: AsyncSession = Depends(get_session),
 ):
-    result = await session.execute(
-        select(Guest).where(Guest.email == email.lower())
-    )
-    guest = result.scalar_one_or_none()
+    guest = await latest_guest(session, email)
     if not guest:
         return {"found": False}
 
     stays_res = await session.execute(
         select(Booking)
-        .where(Booking.guest_id == guest.id)
+        .join(Guest, Guest.id == Booking.guest_id)
+        .where(Guest.email == guest.email)
         .where(Booking.status == "CHECKED_OUT")
         .order_by(Booking.actual_check_out.desc())
     )
@@ -460,10 +469,22 @@ async def catalog_room(
 async def create_apaleo_booking(
     payload: ApaleoBookingCreate,
     session: AsyncSession = Depends(get_session),
+    principal: Principal | None = Depends(optional_principal),
 ):
     guest = await get_guest(session, payload.guest_id)
     if not guest:
         raise HTTPException(404, "guest not found")
+    # The new booking's token opens this guest's record, so once a guest has a booking only
+    # that guest or the front desk may add another.
+    known = principal is not None and (
+        has_role(principal, "front_desk") or principal.guest_id == guest.id
+    )
+    if not known:
+        booked = await session.execute(
+            select(Booking.id).where(Booking.guest_id == guest.id).limit(1)
+        )
+        if booked.first():
+            raise HTTPException(404, "guest not found")
     try:
         validate_stay(payload.arrival, payload.departure, payload.adults)
     except ValueError as e:
