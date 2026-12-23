@@ -46,6 +46,9 @@ class Booking(Base):
     total_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
 
+    # What the guest asked for and was given: {"views": [...], "amenities": [...]}, or None.
+    wishes: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+
     # Door code written to the lock at check-in and removed at check-out.
     door_pin: Mapped[str | None] = mapped_column(String, nullable=True)
     door_pin_id: Mapped[int | None] = mapped_column(Integer, nullable=True)

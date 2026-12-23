@@ -2,7 +2,8 @@ import { useCallback } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { api } from '@/lib/api';
 import { money, prettyMoment } from '@/lib/dates';
-import type { BookingRow } from '@/lib/reservations';
+import { askedFor, type BookingRow } from '@/lib/reservations';
+import type { Wish } from '@/lib/rooms';
 import { BookingActions, BookingTag, DeskPage, Problem, stay, useDeskAction, useDeskData } from '@/site/desk';
 import { A } from '@/site/link';
 
@@ -10,6 +11,7 @@ import { A } from '@/site/link';
 type Booking = BookingRow & {
   past_stays: number;
   booking: string | null;
+  wishes: Wish | null; // what the guest asked for when booking
   checked_in_at: string | null;
   checked_out_at: string | null;
   orders: { item: string; quantity: number; unit_price_cents: number; status: string; created_at: string }[];
@@ -80,6 +82,7 @@ export default function ReservationPage() {
             rows={[
               ['Room', `Room ${b.room_number}${b.room_type ? `, ${b.room_type}` : ''}`],
               ['Floor', b.floor],
+              ['Asked for', askedFor(b)],
               ['Dates', stay(b.arrival, b.departure)],
               ['Nights', b.nights],
               ['Checked in', b.checked_in_at && prettyMoment(b.checked_in_at)],

@@ -4,7 +4,8 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { api } from '@/lib/api';
 import { brand, font } from '@/lib/brand';
 import { money, prettyMoment } from '@/lib/dates';
-import { roomLine, STATUS, stayLine, type BookingRow } from '@/lib/reservations';
+import { askedFor, roomLine, STATUS, stayLine, type BookingRow } from '@/lib/reservations';
+import type { Wish } from '@/lib/rooms';
 import { Banner, Button, Chip, Header, Screen } from '@/components/ui';
 
 /** GET /staff/bookings/{id} (server/bookings_list.py, booking_page). */
@@ -12,6 +13,7 @@ type Booking = BookingRow & {
   guest_id: string;
   past_stays: number;
   booking: string | null;
+  wishes: Wish | null; // what the guest asked for when booking
   checked_in_at: string | null;
   checked_out_at: string | null;
   orders: { item: string; quantity: number; unit_price_cents: number; status: string; created_at: string }[];
@@ -148,6 +150,7 @@ export default function ReservationScreen() {
       <Section title="Stay">
         <Line label="Room" value={roomLine(b)} />
         {b.floor != null && <Line label="Floor" value={String(b.floor)} />}
+        {askedFor(b) && <Line label="Asked for" value={askedFor(b)!} />}
         <Line label="Dates" value={stayLine(b)} />
         {b.checked_in_at && <Line label="Checked in" value={prettyMoment(b.checked_in_at)} />}
         {b.checked_out_at && <Line label="Checked out" value={prettyMoment(b.checked_out_at)} />}

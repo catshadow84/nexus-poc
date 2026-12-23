@@ -514,6 +514,7 @@ async def create_apaleo_booking(
     arrival_dt = datetime.combine(payload.arrival, dtime.min)
     departure_dt = datetime.combine(payload.departure, dtime.min)
     room_type = (offer.get("unitGroup") or {}).get("name")
+    wishes = None
     if payload.room_id:
         try:
             room_id = await check_picked_room(
@@ -530,6 +531,8 @@ async def create_apaleo_booking(
         if room_id is None:
             wish = " with what you asked for" if payload.views or payload.amenities else ""
             raise HTTPException(409, f"No {room_type}{wish} is free for those dates any more")
+        if payload.views or payload.amenities:
+            wishes = {"views": payload.views, "amenities": payload.amenities}
     else:
         # No room catalog yet: the old list of assignable rooms.
         room_id = await assign_room(session, arrival_dt, departure_dt)
@@ -567,6 +570,7 @@ async def create_apaleo_booking(
         apaleo_reservation_id=apaleo_reservation_id,
         total_cents=total_cents,
         currency=currency,
+        wishes=wishes,
     )
     session.add(booking)
     try:
