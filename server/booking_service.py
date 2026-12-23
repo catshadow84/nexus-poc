@@ -1,5 +1,5 @@
 import logging
-from datetime import date
+from datetime import date, datetime, time as dtime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,7 +9,7 @@ from .state import get_store
 from .devices import get_registry
 from .mqtt_bus import bus
 from .broadcast import broadcaster
-from .door_access import issue_door_pin, revoke_door_pin
+from .door_access import checkout_hour, issue_door_pin, revoke_door_pin
 from .ops import mark_room_dirty
 from .timeutil import utcnow
 
@@ -96,8 +96,21 @@ def check_in_opens(booking: Booking) -> date | None:
     return arrival if arrival > hotel.local_now().date() else None
 
 
+def stay_ended(booking: Booking) -> bool:
+    """True from check-out time on the departure day, by the hotel's own clock.
+
+    A guest who arrives after midnight on a one-night stay can still check in. A booking
+    without dates never ends by itself.
+    """
+    if booking.planned_check_out is None:
+        return False
+    end = datetime.combine(booking.planned_check_out.date(), dtime(checkout_hour()))
+    return hotel.local_now().replace(tzinfo=None) >= end
+
+
 async def check_in(session: AsyncSession, booking: Booking, by_guest: bool = False) -> dict:
-    """Check a booking in. Guests have to wait for their arrival day; reception can always do it."""
+    """Check a booking in. Guests can do it from their arrival day until check-out time on the
+    departure day; reception can always do it."""
     if booking.status == CHECKED_IN:
         raise ValueError("Booking already checked in")
     if booking.status in (CANCELED, NO_SHOW):
@@ -110,6 +123,8 @@ async def check_in(session: AsyncSession, booking: Booking, by_guest: bool = Fal
             f"Check-in opens on your arrival day, {opens:%a} {opens.day} {opens:%b}. "
             "If you arrive earlier, please ask reception."
         )
+    if by_guest and stay_ended(booking):
+        raise ValueError("This stay has already ended. Please ask reception for help.")
     # guard: room must be free
     occupied = await session.execute(
         select(Booking)

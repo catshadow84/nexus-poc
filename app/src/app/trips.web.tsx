@@ -23,6 +23,7 @@ type Booking = {
   total_cents: number | null;
   currency: string | null;
   check_in_open?: boolean;
+  stay_ended?: boolean;
 };
 
 const ASK = {
@@ -110,6 +111,9 @@ export default function TripPage() {
       ].filter(([, v]) => v) as [string, string][])
     : [];
 
+  // Never checked in, and the stay is over: nothing left to do here but ask reception.
+  const missed = booking?.status === 'RESERVED' && !!booking.stay_ended;
+
   return (
     <div className="home">
       <Head>
@@ -132,7 +136,10 @@ export default function TripPage() {
           <>
             <h1>{from && to ? `${prettyDate(from)} to ${prettyDate(to)}` : 'Your stay'}</h1>
             <p className="trip-state">
-              <span className={`tag ${booking.status.toLowerCase()}`}>{status.label}</span> {status.hint}
+              <span className={`tag ${missed ? 'checked_out' : booking.status.toLowerCase()}`}>
+                {missed ? 'Ended' : status.label}
+              </span>{' '}
+              {!missed && status.hint}
             </p>
             <div className="room-cols">
               <div className="room-main">
@@ -150,7 +157,13 @@ export default function TripPage() {
                 </section>
               </div>
               <aside className="book trip-do" aria-label="Manage your stay">
-                {booking.status === 'RESERVED' && (
+                {missed && (
+                  <>
+                    <h2>This stay has ended</h2>
+                    <p>You can't check in any more. Please ask reception if you need help.</p>
+                  </>
+                )}
+                {booking.status === 'RESERVED' && !missed && (
                   <>
                     <h2>Before you arrive</h2>
                     {booking.check_in_open === false && from ? (

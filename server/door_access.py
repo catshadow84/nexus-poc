@@ -50,10 +50,15 @@ def hotel_tz():
         return timezone.utc
 
 
+def checkout_hour() -> int:
+    """The hour a stay ends on the departure day, by the hotel's clock."""
+    return int(os.getenv("CHECKOUT_HOUR", "12"))
+
+
 def pin_window(booking: Booking):
     """(start, end) for the code, as naive UTC."""
     start = utcnow().replace(second=0, microsecond=0)
-    hour = int(os.getenv("CHECKOUT_HOUR", "12"))
+    hour = checkout_hour()
     if booking.planned_check_out:
         # Check-out time on the departure day, in the hotel's own time zone.
         local_end = datetime.combine(

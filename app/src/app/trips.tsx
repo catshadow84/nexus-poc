@@ -26,6 +26,7 @@ type Booking = {
   door_pin?: string | null;
   door_pin_expires?: string | null;
   check_in_open?: boolean;
+  stay_ended?: boolean;
 };
 
 const STATUS: Record<string, { label: string; hint: string; color: string; bg: string }> = {
@@ -149,6 +150,9 @@ export default function TripsScreen() {
   const nights = arrive && depart ? nightsBetween(arrive, depart) : null;
   const status = booking ? (STATUS[booking.status] ?? { label: booking.status, hint: '', color: light.muted, bg: light.soft }) : null;
 
+  // Never checked in, and the stay is over: nothing left to do here but ask reception.
+  const missed = booking?.status === 'RESERVED' && !!booking.stay_ended;
+
   return (
     <GScreen>
       <TopBar onBack={() => router.navigate('/bookings')} />
@@ -161,10 +165,12 @@ export default function TripsScreen() {
         <GCard style={{ padding: 0 }}>
           <Image source={heroPhoto} style={styles.photo} resizeMode="cover" />
           <View style={{ padding: 16 }}>
-            <View style={[styles.chip, { backgroundColor: status.bg }]}>
-              <Text style={[styles.chipText, { color: status.color }]}>{status.label}</Text>
+            <View style={[styles.chip, { backgroundColor: missed ? light.soft : status.bg }]}>
+              <Text style={[styles.chipText, { color: missed ? light.muted : status.color }]}>
+                {missed ? 'Ended' : status.label}
+              </Text>
             </View>
-            {status.hint ? <Text style={styles.hint}>{status.hint}</Text> : null}
+            {status.hint && !missed ? <Text style={styles.hint}>{status.hint}</Text> : null}
 
             <View style={styles.divider} />
             {arrive && <Row label="Arrive" value={prettyDate(arrive)} />}
@@ -188,7 +194,13 @@ export default function TripsScreen() {
             )}
 
             <View style={{ marginTop: 16, gap: 10 }}>
-              {booking.status === 'RESERVED' && (
+              {missed && (
+                <Text style={styles.opens}>
+                  This stay has ended, so you can't check in any more. Please ask reception if you
+                  need help.
+                </Text>
+              )}
+              {booking.status === 'RESERVED' && !missed && (
                 <>
                   {booking.check_in_open === false && booking.planned_check_in ? (
                     <Text style={styles.opens}>
