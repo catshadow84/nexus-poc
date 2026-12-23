@@ -4,7 +4,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from server import booking_service, devices, nora_concierge, nora_llm, state, ttlock
+from server import booking_service, devices, mailer, nora_concierge, nora_llm, state, ttlock
 from server.booking_service import RESERVED
 from server.db import Base
 from server.models import Booking, Guest
@@ -48,6 +48,18 @@ def door_is_simulated(monkeypatch):
     ttlock.reset_ttlock()
     yield
     ttlock.reset_ttlock()
+
+
+@pytest.fixture(autouse=True)
+def no_real_email(monkeypatch):
+    """Tests must never send a real email, even if .env has a Resend key."""
+
+    def refuse(request):
+        raise AssertionError("a test tried to call the real Resend API")
+
+    monkeypatch.delenv("RESEND_API_KEY", raising=False)
+    monkeypatch.delenv("EMAIL_FROM", raising=False)
+    monkeypatch.setattr(mailer, "transport", httpx.MockTransport(refuse))
 
 
 @pytest.fixture(autouse=True)
