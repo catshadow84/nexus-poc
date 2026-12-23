@@ -1,7 +1,7 @@
 import math
 from .find_booking import TooManyTries, find_booking
 from .nora import handle_message
-from . import bookings_list, dashboard, hotel, nora_concierge
+from . import bookings_list, dashboard, hotel, mailer, nora_concierge
 from .rooms import (
     RoomNotBookable, assign_room, check_picked_room, has_catalog, pick_room_of_type,
     room_catalog, room_types,
@@ -9,7 +9,7 @@ from .rooms import (
 from .scenes import apply_scene, list_scenes
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from fastapi import Depends
+from fastapi import BackgroundTasks, Depends
 
 from .db import get_session, SessionLocal
 from .models import Guest, Booking, Room, ServiceOrder, WebhookEvent
@@ -468,6 +468,7 @@ async def catalog_room(
 @app.post("/bookings/apaleo", response_model=BookingCreatedOut)
 async def create_apaleo_booking(
     payload: ApaleoBookingCreate,
+    background: BackgroundTasks,
     session: AsyncSession = Depends(get_session),
     principal: Principal | None = Depends(optional_principal),
 ):
@@ -583,6 +584,24 @@ async def create_apaleo_booking(
         )
         raise
     await session.refresh(booking)
+    room = await session.get(Room, room_id)
+    # Sent after the answer, so a slow or failing email never holds up or undoes a booking.
+    background.add_task(
+        mailer.send_booking_confirmation,
+        guest.email,
+        booking.id,
+        name=guest.name,
+        reference=apaleo_booking_id,
+        room=", ".join(filter(None, [room_type, room and f"room {room.number}"])),
+        arrival=payload.arrival,
+        departure=payload.departure,
+        adults=payload.adults,
+        rate=offer["ratePlan"].get("name"),
+        total_cents=total_cents,
+        currency=currency,
+        cancellation=simplify_offer(offer)["cancellation"],
+        cancellation_fee_from=simplify_offer(offer)["cancellation_fee_from"],
+    )
     return BookingCreatedOut(
         **BookingOut.model_validate(booking).model_dump(), guest_token=guest_token
     )
