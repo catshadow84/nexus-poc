@@ -17,7 +17,7 @@ from .schemas import (
     GuestCreate, GuestOut, BookingCreate, BookingOut, BookingDetailOut, ChatIn, ApaleoBookingCreate, FindBookingIn, OfferOut, BookingCreatedOut, CatalogOut, CatalogRoomOut, CatalogSort, RoomTypesOut, TypeSort, OrderIn, GuestUpdate, PreferencesUpdate,
 )
 from .booking_service import (
-    get_guest, get_booking, check_in, check_in_opens, check_out,
+    get_guest, get_booking, check_in, check_in_opens, check_out, stay_ended,
     RESERVED, CHECKED_IN, CHECKED_OUT, CANCELED,
 )
 from fastapi import WebSocket, WebSocketDisconnect
@@ -670,7 +670,8 @@ async def booking_summary(
 @app.get("/bookings/{booking_id}", response_model=BookingDetailOut)
 async def read_booking(b: Booking = Depends(owned_booking)):
     out = BookingDetailOut.model_validate(b)
-    out.check_in_open = check_in_opens(b) is None
+    out.stay_ended = stay_ended(b)
+    out.check_in_open = check_in_opens(b) is None and not out.stay_ended
     return out
 
 

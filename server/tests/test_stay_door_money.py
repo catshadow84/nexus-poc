@@ -286,6 +286,45 @@ async def test_check_in_opens_on_the_hotels_own_date(session, make_booking, monk
     assert booking.status == CHECKED_IN
 
 
+async def test_guest_cannot_check_in_after_the_stay(client, session, apaleo):
+    created = (await book(client, session)).json()
+    headers = bearer(created["guest_token"])
+    url = f"/bookings/{created['id']}"
+    assert (await client.get(url, headers=headers)).json()["stay_ended"] is False
+
+    booking = await session.get(Booking, created["id"])
+    today = datetime.combine(hotel.local_now().date(), datetime.min.time())
+    booking.planned_check_in = today - timedelta(days=3)
+    booking.planned_check_out = today - timedelta(days=1)
+    await session.commit()
+
+    before = (await client.get(url, headers=headers)).json()
+    assert before["stay_ended"] is True and before["check_in_open"] is False
+    refused = await client.post(f"{url}/checkin", headers=headers)
+    assert refused.status_code == 400 and "already ended" in refused.json()["detail"]
+    after = (await client.get(url, headers=headers)).json()
+    assert after["status"] == "RESERVED" and after["door_pin"] is None
+
+    # reception can still sort it out
+    done = await client.post(f"{url}/checkin", headers=bearer(STAFF_KEY))
+    assert done.status_code == 200
+
+
+async def test_the_stay_ends_at_checkout_time_at_the_hotel(session, make_booking, monkeypatch):
+    monkeypatch.delenv("CHECKOUT_HOUR", raising=False)
+    booking = await make_booking()
+    booking.planned_check_in, booking.planned_check_out = datetime(2027, 1, 12), datetime(2027, 1, 13)
+    beirut = timezone(timedelta(hours=2))
+    # Noon in Beirut is still 10:00 in UTC.
+    monkeypatch.setattr(hotel, "local_now", lambda: datetime(2027, 1, 13, 12, 0, tzinfo=beirut))
+    with pytest.raises(ValueError, match="already ended"):
+        await check_in(session, booking, by_guest=True)
+    # A late arrival, after midnight on a one-night stay, still works.
+    monkeypatch.setattr(hotel, "local_now", lambda: datetime(2027, 1, 13, 1, 30, tzinfo=beirut))
+    await check_in(session, booking, by_guest=True)
+    assert booking.status == CHECKED_IN
+
+
 async def test_reception_can_check_a_guest_in_early(client, session, apaleo):
     created = (await book(client, session)).json()
     done = await client.post(f"/bookings/{created['id']}/checkin", headers=bearer(STAFF_KEY))
