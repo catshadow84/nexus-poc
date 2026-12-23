@@ -10,6 +10,7 @@ import { PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans/70
 import { PlusJakartaSans_800ExtraBold } from '@expo-google-fonts/plus-jakarta-sans/800ExtraBold';
 
 import '@/lib/web-alert';
+import { SiteShell } from '@/site/site-shell';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -30,5 +31,9 @@ export default function RootLayout() {
   // If the fonts fail to load the app still opens, with the system font.
   if (!loaded && !error) return null;
 
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return (
+    <SiteShell>
+      <Stack screenOptions={{ headerShown: false }} />
+    </SiteShell>
+  );
 }
