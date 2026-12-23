@@ -5,6 +5,7 @@ import { APALEO_TIMEOUT_MS, api } from '@/lib/api';
 import { groupPin, money, nightsBetween, prettyDate, prettyMoment } from '@/lib/dates';
 import { heroPhoto } from '@/lib/rooms';
 import { getTrip, getTrips, selectTrip } from '@/lib/session';
+import { tripState } from '@/lib/trip-state';
 import { roomLabel } from '@/components/ui';
 import { Confirm } from '@/site/confirm';
 import { A } from '@/site/link';
@@ -112,7 +113,7 @@ export default function TripPage() {
     : [];
 
   // Never checked in, and the stay is over: nothing left to do here but ask reception.
-  const missed = booking?.status === 'RESERVED' && !!booking.stay_ended;
+  const missed = !!booking && tripState(booking) === 'ENDED';
 
   return (
     <div className="home">

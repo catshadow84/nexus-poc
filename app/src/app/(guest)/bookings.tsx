@@ -7,7 +7,9 @@ import { nightsBetween, prettyDate } from '@/lib/dates';
 import { findBooking } from '@/lib/find-booking';
 import { heroPhoto } from '@/lib/rooms';
 import { getTrips, removeTrip, selectTrip, type StoredTrip } from '@/lib/session';
+import { tripState } from '@/lib/trip-state';
 import { GBanner, GCard, GField, GScreen, PrimaryButton, TopBar } from '@/components/guest-ui';
+import { roomLabel } from '@/components/ui';
 
 type Booking = {
   id: string;
@@ -15,6 +17,7 @@ type Booking = {
   status: string;
   planned_check_in: string | null;
   planned_check_out: string | null;
+  stay_ended?: boolean;
 };
 
 type Item = { trip: StoredTrip; booking: Booking | null };
@@ -23,6 +26,7 @@ const STATUS: Record<string, { label: string; color: string; bg: string }> = {
   RESERVED: { label: 'Upcoming', color: '#9A5B00', bg: '#FFF1D9' },
   CHECKED_IN: { label: 'Checked in', color: light.ok, bg: '#DDF3EA' },
   CHECKED_OUT: { label: 'Completed', color: light.muted, bg: light.soft },
+  ENDED: { label: 'Ended', color: light.muted, bg: light.soft },
   CANCELED: { label: 'Canceled', color: light.danger, bg: light.dangerSoft },
   NO_SHOW: { label: 'No-show', color: light.danger, bg: light.dangerSoft },
 };
@@ -30,7 +34,7 @@ const STATUS: Record<string, { label: string; color: string; bg: string }> = {
 const SECTIONS: { title: string; statuses: string[] }[] = [
   { title: 'Current stay', statuses: ['CHECKED_IN'] },
   { title: 'Upcoming', statuses: ['RESERVED'] },
-  { title: 'Past', statuses: ['CHECKED_OUT', 'CANCELED', 'NO_SHOW'] },
+  { title: 'Past', statuses: ['CHECKED_OUT', 'ENDED', 'CANCELED', 'NO_SHOW'] },
 ];
 
 export default function BookingsScreen() {
@@ -91,7 +95,7 @@ export default function BookingsScreen() {
 
       {SECTIONS.map((section) => {
         const rows = (items ?? [])
-          .filter((i) => i.booking && section.statuses.includes(i.booking.status))
+          .filter((i) => i.booking && section.statuses.includes(tripState(i.booking)))
           .sort((a, b) => {
             const x = a.booking?.planned_check_in ?? '';
             const y = b.booking?.planned_check_in ?? '';
@@ -103,7 +107,7 @@ export default function BookingsScreen() {
             <Text style={styles.section}>{section.title}</Text>
             {rows.map(({ trip, booking }) => {
               const b = booking as Booking;
-              const status = STATUS[b.status] ?? { label: b.status, color: light.muted, bg: light.soft };
+              const status = STATUS[tripState(b)] ?? { label: b.status, color: light.muted, bg: light.soft };
               const arrive = b.planned_check_in?.slice(0, 10);
               const depart = b.planned_check_out?.slice(0, 10);
               const nights = arrive && depart ? nightsBetween(arrive, depart) : null;
@@ -119,7 +123,7 @@ export default function BookingsScreen() {
                         {arrive && depart ? `${prettyDate(arrive)} → ${prettyDate(depart)}` : 'Dates not set'}
                       </Text>
                       <Text style={styles.muted}>
-                        {b.room_id.replace(/^room\s*/i, 'Room ')}
+                        {roomLabel(b.room_id)}
                         {nights != null ? ` · ${nights} night${nights === 1 ? '' : 's'}` : ''}
                       </Text>
                     </View>

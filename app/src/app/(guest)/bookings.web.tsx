@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { nightsBetween, prettyDate } from '@/lib/dates';
 import { findBooking } from '@/lib/find-booking';
 import { getTrips, removeTrip, type StoredTrip } from '@/lib/session';
+import { tripState } from '@/lib/trip-state';
 import { roomLabel } from '@/components/ui';
 import { A } from '@/site/link';
 import { plural } from '@/site/photo';
@@ -16,13 +17,14 @@ type Booking = {
   status: string;
   planned_check_in: string | null;
   planned_check_out: string | null;
+  stay_ended?: boolean;
 };
 type Item = { trip: StoredTrip; booking: Booking | null; gone: boolean };
 
 const SECTIONS = [
   { title: 'Staying now', statuses: ['CHECKED_IN'] },
   { title: 'Upcoming', statuses: ['RESERVED'] },
-  { title: 'Past and canceled', statuses: ['CHECKED_OUT', 'CANCELED', 'NO_SHOW'] },
+  { title: 'Past and canceled', statuses: ['CHECKED_OUT', 'ENDED', 'CANCELED', 'NO_SHOW'] },
 ];
 
 /** My trips on the website: the bookings saved in this browser, and a way to open any other. */
@@ -80,7 +82,7 @@ export default function MyTripsPage() {
             )}
             {SECTIONS.map(({ title, statuses }) => {
               const rows = (items ?? [])
-                .flatMap((i) => (i.booking && statuses.includes(i.booking.status) ? [i.booking] : []))
+                .flatMap((i) => (i.booking && statuses.includes(tripState(i.booking)) ? [i.booking] : []))
                 .sort((a, b) => {
                   const order = (a.planned_check_in ?? '').localeCompare(b.planned_check_in ?? '');
                   return statuses.includes('CANCELED') ? -order : order;
@@ -105,8 +107,8 @@ export default function MyTripsPage() {
                                 {from && to ? `, ${plural(nightsBetween(from, to), 'night')}` : ''}
                               </span>
                             </span>
-                            <span className={`tag ${b.status.toLowerCase()}`}>
-                              {TRIP_STATUS[b.status]?.label ?? b.status}
+                            <span className={`tag ${tripState(b).toLowerCase()}`}>
+                              {TRIP_STATUS[tripState(b)]?.label ?? b.status}
                             </span>
                           </A>
                         </li>
