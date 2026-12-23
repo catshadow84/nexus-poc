@@ -250,7 +250,7 @@ async def test_no_room_picked_gets_a_room_of_the_booked_type(client, session, ca
     first = await book_room(client, session, None, n=1)
     assert first.status_code == 200, first.text
     assert (await session.get(Booking, first.json()["id"])).room_id == "room2"
-    # then the lowest free Double
+    # then the next Double without a sea view
     second = await book_room(client, session, None, n=2)
     assert (await session.get(Booking, second.json()["id"])).room_id == "103"
     # a Suite rate gets a Suite
@@ -286,6 +286,24 @@ async def test_the_room_given_has_the_view_and_balcony_asked_for(client, session
     )
     assert both.view in ("sea", "city") and "balcony" in both.amenities
     assert len({sea.id, balcony.id, both.id}) == 3
+
+
+async def test_sea_view_and_balcony_rooms_are_given_last(client, session, catalog):
+    given = []
+    for n in range(19 + 1):  # every Double, to guests who asked for nothing
+        response = await book_room(client, session, None, n=n)
+        if response.status_code == 409:
+            break
+        given.append(await booked_room(session, response))
+    extras = [(r.view == "sea") + ("balcony" in r.amenities) for r in given]
+    assert extras == sorted(extras) and set(extras) == {0, 1, 2}
+    # all of them were given in the end: nobody is refused to save a room
+    assert len(given) == 19
+
+
+async def test_a_sea_view_wish_does_not_use_up_a_balcony(client, session, catalog):
+    sea = await booked_room(session, await book_room(client, session, None, n=1, views=["sea"]))
+    assert sea.view == "sea" and "balcony" not in sea.amenities
 
 
 async def test_a_wish_that_cannot_be_met_is_refused_before_apaleo(client, session, catalog):
