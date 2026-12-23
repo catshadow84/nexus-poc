@@ -261,6 +261,9 @@ async def room_types(
     }
 
 
+SOUGHT_AFTER_VIEWS = {"sea"}  # kept free for guests who ask for them
+
+
 async def pick_room_of_type(
     session: AsyncSession,
     room_type: str,
@@ -271,21 +274,32 @@ async def pick_room_of_type(
     amenities: set[str] | None = None,
 ) -> str | None:
     """The room the hotel gives a guest who booked a type, or None if none is free:
-    the lowest free room number of that type that fits the guests and has what they
-    asked for (one of the views, all of the amenities; same meaning as in room_types)."""
+    a free room of that type that fits the guests and has what they asked for (one of
+    the views, all of the amenities; same meaning as in room_types).
+
+    Of those, the one with the fewest extras they did not ask for (a sea view, or an
+    amenity only some rooms of the type have, like a balcony), so those rooms stay free
+    for guests who want them. Then the lowest room number."""
     busy = await busy_rooms(session, arrival, departure)
     result = await session.execute(
         select(Room)
         .where(Room.room_type == room_type, Room.max_guests >= adults)
-        .order_by(Room.number)
     )
-    for room in result.scalars():
-        if room.id in busy or (views and room.view not in views):
-            continue
-        if amenities and not amenities.issubset(room.amenities or []):
-            continue
-        return room.id
-    return None
+    views, amenities = views or set(), amenities or set()
+    rooms = [(room, set(room.amenities or [])) for room in result.scalars()]
+    if not rooms:
+        return None
+    expected = set.intersection(*(has for _, has in rooms)) | amenities
+
+    def extras(room: Room, has: set[str]) -> int:
+        return len(has - expected) + (room.view in SOUGHT_AFTER_VIEWS - views)
+
+    free = [
+        (extras(room, has), room.number, room.id)
+        for room, has in rooms
+        if room.id not in busy and (not views or room.view in views) and amenities <= has
+    ]
+    return min(free)[2] if free else None
 
 
 async def has_catalog(session: AsyncSession) -> bool:
