@@ -144,14 +144,17 @@ export default function BookedPage() {
               <h2>What happens next</h2>
               <dl className="know">
                 <div>
-                  <dt>Your booking is saved in this browser</dt>
-                  <dd>Find it under My trips on this device. You can cancel it there too.</dd>
+                  <dt>Open it on your phone</dt>
+                  <dd>
+                    In the NEXUS app, go to Trips and enter your booking number and email. It is also saved
+                    under My trips in this browser, where you can cancel it.
+                  </dd>
                 </div>
                 <div>
                   <dt>On the day you arrive</dt>
                   <dd>
-                    Check in from My trips to get your door code. Reception can also check you in with
-                    your booking number.
+                    Check in from Trips to get your door code. Reception can also check you in with your
+                    booking number.
                   </dd>
                 </div>
                 <div>

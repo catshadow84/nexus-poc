@@ -205,6 +205,11 @@ class ApaleoBookingCreate(BaseModel):
     adults: int = 2
     rate_plan_id: str
 
+class FindBookingIn(BaseModel):
+    reference: str = Field(min_length=1, max_length=64)  # Apaleo booking or reservation number
+    email: EmailStr
+
+
 class OrderIn(BaseModel):
     item: str
     quantity: int = Field(1, ge=1, le=10)
