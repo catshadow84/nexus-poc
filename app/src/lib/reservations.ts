@@ -1,4 +1,5 @@
 import { prettyDate } from '@/lib/dates';
+import { wishLabel, wishParams, type Wish } from '@/lib/rooms';
 
 /** One row of GET /staff/bookings (server/bookings_list.py). */
 export type BookingRow = {
@@ -30,6 +31,11 @@ export function stayLine(r: { arrival: string | null; departure: string | null; 
   if (!r.arrival || !r.departure) return 'No dates';
   const n = r.nights != null ? ` · ${r.nights} night${r.nights === 1 ? '' : 's'}` : '';
   return `${prettyDate(r.arrival)} → ${prettyDate(r.departure)}${n}`;
+}
+
+/** What the guest asked for when booking: "Sea view, Balcony", or null. */
+export function askedFor(r: { wishes: Wish | null }): string | null {
+  return (r.wishes && wishLabel(wishParams(r.wishes))) || null;
 }
 
 export function roomLine(r: { room_number: string; room_type: string | null }) {

@@ -301,6 +301,25 @@ async def test_sea_view_and_balcony_rooms_are_given_last(client, session, catalo
     assert len(given) == 19
 
 
+async def test_reception_sees_what_the_guest_asked_for(client, session, catalog, monkeypatch):
+    key = "test-staff-key-0123456789-0123456789"
+    monkeypatch.setenv("STAFF_API_KEY", key)
+    staff = {"Authorization": f"Bearer {key}"}
+
+    async def page(response):
+        assert response.status_code == 200, response.text
+        r = await client.get(f"/staff/bookings/{response.json()['id']}", headers=staff)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    asked = await book_room(client, session, None, n=1, views=["sea"], amenities=["balcony"])
+    assert (await page(asked))["wishes"] == {"views": ["sea"], "amenities": ["balcony"]}
+    plain = await book_room(client, session, None, n=2)
+    assert (await page(plain))["wishes"] is None
+    # an endless list is refused, not stored
+    assert (await book_room(client, session, None, n=3, views=["sea"] * 11)).status_code == 422
+
+
 async def test_a_sea_view_wish_does_not_use_up_a_balcony(client, session, catalog):
     sea = await booked_room(session, await book_room(client, session, None, n=1, views=["sea"]))
     assert sea.view == "sea" and "balcony" not in sea.amenities

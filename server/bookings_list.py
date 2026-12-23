@@ -160,6 +160,7 @@ async def booking_page(session: AsyncSession, booking_id: str) -> dict | None:
         "guest_id": g.id,
         "past_stays": stays,
         "booking": b.apaleo_booking_id,
+        "wishes": b.wishes,  # what the guest asked for: {"views", "amenities"} or None
         "checked_in_at": b.actual_check_in.isoformat() if b.actual_check_in else None,
         "checked_out_at": b.actual_check_out.isoformat() if b.actual_check_out else None,
         "orders": [

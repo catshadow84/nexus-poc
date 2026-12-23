@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, EmailStr, field_validator
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 from uuid import UUID, uuid4
 from datetime import datetime, timezone, date
 from .timeutil import utcnow
@@ -207,8 +207,8 @@ class ApaleoBookingCreate(BaseModel):
     rate_plan_id: str
     # What the guest asked for, as in /rooms/types: one of these views, all of these amenities.
     # Used when the server picks the room.
-    views: list[str] = []
-    amenities: list[str] = []
+    views: list[Annotated[str, Field(max_length=40)]] = Field([], max_length=10)
+    amenities: list[Annotated[str, Field(max_length=40)]] = Field([], max_length=20)
 
 
 class FindBookingIn(BaseModel):
