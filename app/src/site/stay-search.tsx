@@ -63,14 +63,33 @@ function Month({
   );
 }
 
-/** The search bar on the website: check-in, checkout and guests, with a calendar that drops down. */
-export function StaySearch({ stay, onSearch }: { stay: Stay; onSearch: (s: Stay) => void }) {
+/**
+ * Check-in, checkout and guests on the website, with a calendar that drops down. The home page
+ * has a Search button; with `auto` (the room page's booking box) each full choice counts at once.
+ */
+export function StaySearch({
+  stay,
+  onSearch,
+  auto = false,
+}: {
+  stay: Stay;
+  onSearch: (s: Stay) => void;
+  auto?: boolean;
+}) {
   const [start, setStart] = useState<string | null>(stay.start);
   const [end, setEnd] = useState<string | null>(stay.end);
   const [adults, setAdults] = useState(stay.adults);
   const [open, setOpen] = useState(false);
   const [cursor, setCursor] = useState(() => monthOf(stay.start));
   const box = useRef<HTMLFormElement>(null);
+
+  // In the booking box, leaving with only a check-in day picked goes back to the shown stay.
+  useEffect(() => {
+    if (open || !auto) return;
+    setStart(stay.start);
+    setEnd(stay.end);
+    setAdults(stay.adults);
+  }, [open, auto, stay.start, stay.end, stay.adults]);
 
   useEffect(() => {
     if (!open) return;
@@ -94,6 +113,7 @@ export function StaySearch({ stay, onSearch }: { stay: Stay; onSearch: (s: Stay)
     if (nights >= 1 && nights <= MAX_NIGHTS) {
       setEnd(iso);
       setOpen(false);
+      if (auto && start) onSearch({ start, end: iso, adults });
     } else {
       setStart(iso);
       setEnd(null);
@@ -103,6 +123,11 @@ export function StaySearch({ stay, onSearch }: { stay: Stay; onSearch: (s: Stay)
   function step(delta: number) {
     const d = new Date(cursor.y, cursor.m + delta, 1);
     setCursor({ y: d.getFullYear(), m: d.getMonth() });
+  }
+
+  function pickAdults(n: number) {
+    setAdults(n);
+    if (auto) onSearch({ start: stay.start, end: stay.end, adults: n });
   }
 
   function toggle() {
@@ -116,7 +141,7 @@ export function StaySearch({ stay, onSearch }: { stay: Stay; onSearch: (s: Stay)
   return (
     <form
       ref={box}
-      className="stay"
+      className={auto ? 'stay stay-box' : 'stay'}
       onSubmit={(e) => {
         e.preventDefault();
         if (!start) return setOpen(true);
@@ -137,7 +162,7 @@ export function StaySearch({ stay, onSearch }: { stay: Stay; onSearch: (s: Stay)
       </button>
       <label className="stay-field">
         <span>Guests</span>
-        <select id="stay-adults" value={adults} onChange={(e) => setAdults(Number(e.target.value))}>
+        <select id="stay-adults" value={adults} onChange={(e) => pickAdults(Number(e.target.value))}>
           {Array.from({ length: MAX_ADULTS }, (_, i) => (
             <option key={i} value={i + 1}>
               {i === 0 ? '1 adult' : `${i + 1} adults`}
@@ -145,9 +170,11 @@ export function StaySearch({ stay, onSearch }: { stay: Stay; onSearch: (s: Stay)
           ))}
         </select>
       </label>
-      <button type="submit" className="btn">
-        Search
-      </button>
+      {!auto && (
+        <button type="submit" className="btn">
+          Search
+        </button>
+      )}
 
       {open && (
         <div className="cal" role="group" aria-label="Choose your dates">
