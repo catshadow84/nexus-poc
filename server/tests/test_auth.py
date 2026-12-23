@@ -168,9 +168,47 @@ async def test_anonymous_callers_cannot_overwrite_an_existing_guest(client, sess
     assert guest.name != "Hacker"
     assert "curtain" not in guest.preferences
 
-    await client.post("/guests", json=body, headers=STAFF)
-    await session.refresh(guest)
-    assert guest.name == "Hacker"
+
+async def test_an_email_reveals_nothing_about_the_guest_who_uses_it(client, session, make_booking):
+    booking = await make_booking(preferences={"curtain": {"open_pct": 70}})
+    known = await session.get(Guest, booking.guest_id)
+    body = {"name": "Someone Else", "email": known.email.upper()}
+    # someone signed in to another booking is no better than an anonymous caller
+    other = await guest_headers(session, await make_booking("room2"))
+    for headers in ({}, other):
+        reply = (await client.post("/guests", json=body, headers=headers)).json()
+        assert reply["id"] != known.id
+        assert (reply["name"], reply["preferences"]) == ("Someone Else", {})
+
+
+async def test_a_guest_booking_again_keeps_their_record(client, session, make_booking):
+    booking = await make_booking(preferences={"curtain": {"open_pct": 70}})
+    guest = await session.get(Guest, booking.guest_id)
+    headers = await guest_headers(session, booking)
+    mine = {"name": guest.name, "email": guest.email}
+    again = (await client.post("/guests", json=mine, headers=headers)).json()
+    assert again["id"] == guest.id and again["preferences"] == guest.preferences
+    # booking for somebody else must not rename the stay they already have
+    friend = await client.post("/guests", json={**mine, "name": "A Friend"}, headers=headers)
+    assert friend.json()["id"] != guest.id
+
+
+async def test_the_front_desk_updates_the_latest_record(client, session, make_booking):
+    booking = await make_booking()
+    guest = await session.get(Guest, booking.guest_id)
+    guest.created_at = utcnow() - timedelta(days=1)
+    await session.commit()
+    body = {"name": "New Name", "email": guest.email}
+    newer = (await client.post("/guests", json=body)).json()
+
+    updated = await client.post("/guests", json={**body, "name": "Desk"}, headers=STAFF)
+    assert updated.json()["id"] == newer["id"] and updated.json()["name"] == "Desk"
+
+    booking.status = "CHECKED_OUT"
+    await session.commit()
+    found = await client.get("/guests/lookup", params={"email": guest.email}, headers=STAFF)
+    assert found.json()["guest"]["id"] == newer["id"]
+    assert found.json()["stay_count"] == 1  # the stay on the older record counts too
 
 
 async def test_auth_disabled_flag_opens_everything(client, make_booking, monkeypatch):
