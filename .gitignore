@@ -25,3 +25,6 @@ nexus.db
 
 test_ws.py
 .pytest_cache/
+
+# Local instructions for Claude Code
+/CLAUDE.md
